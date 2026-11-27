@@ -1,0 +1,4 @@
+# Fin de línea LF en el repositorio y en cualquier checkout, para que
+# scripts, YAML y el CSV de datos no cambien entre Windows y Linux.
+* text=auto eol=lf
+*.pdf binary

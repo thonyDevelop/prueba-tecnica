@@ -1,0 +1,33 @@
+# Dependencias
+node_modules/
+
+# Builds
+dist/
+build/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editores y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Variables de entorno
+# El PDF (§10) exige versionar .env para que el evaluador levante el proyecto
+# sin configurar nada. Solo contiene valores de prueba, no credenciales reales.
+# Se ignoran las variantes personales o de producción.
+.env.*.local
+.env.production
+!.env
+!.env.example

@@ -24,10 +24,7 @@ pnpm-debug.log*
 Thumbs.db
 
 # Variables de entorno
-# El PDF (§10) exige versionar .env para que el evaluador levante el proyecto
-# sin configurar nada. Solo contiene valores de prueba, no credenciales reales.
-# Se ignoran las variantes personales o de producción.
-.env.*.local
-.env.production
-!.env
+# Los .env locales no se versionan; .env.example es la referencia.
+.env
+.env.*
 !.env.example

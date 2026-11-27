@@ -1,0 +1,79 @@
+# 02: Matriz de decisiones técnicas
+
+Columna **Tipo**:
+- **Cumple**: se implementa tal como lo pide el PDF.
+- **Desvía**: se aparta del PDF a propósito; se documenta en el README, en "Supuestos y decisiones".
+- **Interpreta**: resuelve una ambigüedad del PDF.
+
+## Seguridad (opción B)
+
+| ID | Requisito original (PDF) | Decisión adoptada | Tipo | Justificación |
+|---|---|---|---|---|
+| D-S1 | La API firma y valida con el `JWT_SECRET` que el Front envía en `X-Jwt-Secret` (§7, HU-03 #1) | La API firma y valida **solo** con el `JWT_SECRET` de su propio entorno. El header `X-Jwt-Secret` se acepta pero **se ignora**: nunca se usa como clave | Desvía | Si el cliente elige la clave, puede firmar un token con `role: admin` y la autenticación deja de proteger algo |
+| D-S2 | `JWT_SECRET` en la configuración del Front (`NEXT_PUBLIC_JWT_SECRET`) (HU-03, notas) | El Front **no** conoce el secreto ni envía `X-Jwt-Secret`. Su única variable es `NEXT_PUBLIC_API_URL` | Desvía | Toda variable `NEXT_PUBLIC_*` termina en el JS que descarga el navegador |
+| D-S3 | La contraseña debe poder leerse desde la base de datos (§7) | Se guarda con **bcrypt** (cost 10). Soporte **restablece** la contraseña volviendo a correr la carga de usuarios o con un script; no la lee | Desvía | Guardar en texto plano o de forma reversible expone a todos los usuarios ante cualquier fuga |
+| D-S4 | La respuesta incluye el mensaje técnico completo del error (HU-02 #10) | Al cliente se le devuelve `{ statusCode, error, message, errorId, path, timestamp }`. El stack, el SQL y el detalle se escriben en el **log del servidor** junto con el mismo `errorId` | Desvía (parcial) | Soporte sigue localizando el error rápido por su `errorId` sin exponer información interna |
+| D-S5 | El token no expira (§7, HU-03 DoD) | Se cumple: el token no lleva `exp`. Queda configurable con `JWT_EXPIRES_IN` (vacío = no expira) | Cumple | Es un requisito explícito del DoD; el riesgo se documenta |
+| D-S6 | Login `GET /auth/login?username=&password=` (§7, §9) | Se implementa tal cual. Las URLs de login no se registran en logs | Cumple | Es el contrato que se evaluará; la mitigación reduce la exposición |
+| D-S7 | 401 que distingue "usuario no existe" de "contraseña incorrecta" (HU-03 #2) | Se cumple con mensajes distintos | Cumple | Requisito explícito; el riesgo de enumeración se documenta |
+| D-S8 | CORS desde cualquier origen (HU-03, notas) | `CORS_ORIGIN=*` por defecto, configurable | Cumple | Requisito explícito; al no haber cookies, el impacto es bajo |
+| D-S9 | Token en localStorage (§7, HU-03 #4) | Se cumple. No se usa `dangerouslySetInnerHTML` | Cumple | Requisito explícito; el riesgo de XSS se mitiga |
+| D-S10 | Token en el body (campo `token`) para crear, editar y eliminar; Bearer para los GET (§7, HU-02 #9) | Se cumple. El guard lee `Authorization: Bearer` en los GET y `body.token` en POST, PUT, PATCH y DELETE. `token` se quita del DTO antes de llegar al servicio | Cumple | Respeta el contrato |
+| D-S11 | Campos de auditoría enviados por el Front (HU-02 #7) | Se aceptan `dateAdded`, `addedBy`, `updatedDate` y `modifiedBy` del body y se validan (ISO UTC estricto, texto no vacío). Si faltan, el servidor pone la hora actual y el `username` del token | Cumple + Interpreta | Respeta el contrato; el riesgo de falsificación se documenta |
+| D-S12 | `POST /load` sin token (HU-01, notas; §9) | Endpoint **deshabilitado por defecto**. Solo se activa con `LOAD_ENDPOINT_ENABLED=true`. El mecanismo principal es el CLI | Interpreta | El PDF lo vuelve opcional ("solo si la implementas como endpoint") |
+| D-S13 | Incluir `.env` en el repo (§10) | Se incluyen `.env` (raíz y api) y `web/.env.local`, con valores de prueba | Cumple | Requisito explícito; se aclara que son valores solo para la evaluación |
+
+## Endpoints
+
+| ID | Requisito original | Decisión | Tipo | Justificación |
+|---|---|---|---|---|
+| D-E1 | `GET /products/:id/delete` "desde un enlace de la tabla" con el token en el body | Se implementa `GET /products/:id/delete`, que exige `Authorization: Bearer` (rol admin). El Front lo llama con `fetch` tras pedir confirmación, no como un `<a href>`. Además se agrega `DELETE /products/:id` con `body.token` | Interpreta | Un GET no puede llevar body; un enlace plano no puede llevar headers |
+| D-E2 | `PUT / PATCH /products/:id` | Se implementan ambos: PUT valida el objeto completo y PATCH es parcial (la regla de obligatorios aplica sobre el resultado final) | Cumple | — |
+| D-E3 | 404 para "un Id que no existe" | `:id` es el **id surrogado** de la base de datos (serial). El Id del CSV se guarda en `source_id`, sin unicidad | Interpreta | El Id del CSV se repite (2 y 50) |
+| D-E4 | UPC duplicado | La API responde **409 Conflict** con "El UPC ya existe". Además, el Front pre-valida contra el listado completo | Cumple + Interpreta | El PDF no dice qué código usar; 409 es el semántico. La base de datos garantiza la regla aunque haya carreras |
+| D-E5 | Subcategoría que no pertenece a la categoría | **400** con mensaje claro. Lo garantiza también una FK compuesta en la base de datos | Cumple | Regla de §6 |
+
+## UPC y modelo
+
+| ID | Requisito original | Decisión | Tipo | Justificación |
+|---|---|---|---|---|
+| D-U1 | Guardar UpcCode como campo numérico (HU-01, notas) | `VARCHAR(12)` + `CHECK (upc_code ~ '^[0-9]{12}$')` + `UNIQUE` | Desvía | Un número pierde los ceros a la izquierda (`010433218194`), y un UPC es un identificador, no una cantidad. El índice UNIQUE (B-tree) asegura búsquedas rápidas |
+| D-U2 | Categoría con "(nombre)" | Columna `name` nullable. No se inventan nombres | Interpreta | El CSV no trae nombres |
+| D-U3 | Relaciones respetadas en la base de datos | FK `subcategories.category_code`, y FK compuesta `products(category_code, subcategory_code)` que apunta a `subcategories(category_code, code)` | Cumple | La regla "la subcategoría pertenece a la categoría" queda garantizada por PostgreSQL |
+| D-U4 | Fechas UTC ISO 8601 `YYYY-MM-DDTHH:mm:ssZ` | `timestamptz` en la base de datos. La entrada se valida con una regex más la comprobación de ida y vuelta (rechaza `2026-02-30`). La salida va sin milisegundos | Cumple | — |
+| D-U5 | Modelo reproducible | Migraciones de TypeORM versionadas; `synchronize: false` | Cumple | — |
+
+## Importación
+
+| ID | Requisito original / decisión del usuario | Decisión adoptada | Tipo | Justificación |
+|---|---|---|---|---|
+| D-I1 | "Cargar todas las filas tal como vienen, sin perder ningún registro" frente a las reglas de §6 | **Todas** las filas (120) se guardan en crudo en `import_rows`, con su estado (`accepted`, `duplicate`, `superseded`, `rejected`) y sus motivos. A `products` solo pasan las válidas | Interpreta | Ningún registro se pierde y el catálogo respeta las reglas de negocio |
+| D-I2 | Parser real | `csv-parse` con `relax_column_count: false`; las filas con un número distinto de 9 columnas se rechazan | Cumple | Las filas 109 y 110 son CSV válido; la 118 está mal formada |
+| D-I3 | Normalizar | `trim` en todos los campos; `toUpperCase` en CategoryCode y SubCategoryCode | Cumple | Recupera las filas 107 y 108 sin inventar datos |
+| D-I4 | UPC duplicado con distinta descripción | Gana el `UpdatedDate` más reciente; el resto queda como `superseded`. Si hay empate, gana la primera aparición | Cumple | Id 101 gana sobre el Id 9 |
+| D-I5 | Registros idénticos | Las copias exactas quedan como `duplicate` y no se insertan | Cumple | Id 2 |
+| D-I6 | Rechazos | Motivos: `INVALID_COLUMN_COUNT`, `INVALID_UPC`, `MISSING_CATEGORY`, `MISSING_SUBCATEGORY`, `SUBCATEGORY_CATEGORY_MISMATCH`, `INVALID_DATE_ADDED`, `INVALID_UPDATED_DATE`, `MISSING_AUDIT_USER` | Cumple | — |
+| D-I7 | Relación inconsistente sin inferir | La categoría de una subcategoría la fija su **primera aparición válida** en el archivo. Las filas posteriores que la contradigan se rechazan (`SUBCATEGORY_CATEGORY_MISMATCH`). No se usa la convención de prefijos para corregir datos | Interpreta | Es determinista y no corrige datos. Fila 112 rechazada |
+| D-I8 | No inferir | Las filas 113 (sin categoría), 116 (fecha en otro formato) y 105 (letra O) **se rechazan**, no se corrigen | Cumple | — |
+| D-I9 | Advertencias que no bloquean | `EMPTY_DESCRIPTION` (111), `UPDATED_BEFORE_ADDED` (117) y `UPC_CHECK_DIGIT` (106) se registran como advertencias y la fila se acepta | Interpreta | El PDF no las define como reglas de rechazo; rechazarlas sería inventar reglas |
+| D-I10 | Idempotencia | Categorías y subcategorías con `ON CONFLICT DO NOTHING`. Productos con `ON CONFLICT (upc_code) DO NOTHING`. `import_rows` con UNIQUE `(file_sha256, line_number)`. Usuarios con `ON CONFLICT (username) DO NOTHING`. Todo en una sola transacción | Cumple | Ejecutar N veces da el mismo estado |
+| D-I11 | No sobrescribir las modificaciones del CRUD | Tabla `import_ledger(upc_code PK)`: un UPC que ya se importó una vez **no se vuelve a insertar**, aunque luego se haya editado o **eliminado** desde el CRUD | Interpreta | Sin el ledger, una recarga "resucitaría" los productos eliminados |
+| D-I12 | Resumen (HU-01 #4) | El CLI imprime y `POST /load` devuelve `{ runId, file, totalRows, categories:{created,total}, subcategories:{created,total}, products:{created,skippedExisting,total}, duplicates, superseded, rejected:[{line,sourceId,reasons}], warnings:[...] }` | Cumple | — |
+
+**Resultado esperado de la primera carga** (verificado con una simulación en memoria de estas reglas):
+- **120** filas leídas.
+- **109** productos.
+- **5** categorías.
+- **17** subcategorías.
+- **9** rechazadas: Ids 103, 104, 105, 112, 113, 114, 115, 116 y 118.
+- **1** duplicada: segunda copia del Id 2.
+- **1** reemplazada (`superseded`): Id 9, que pierde frente al 101.
+
+## Arquitectura
+
+| ID | Decisión | Justificación |
+|---|---|---|
+| D-A1 | Proyectos separados `api/` (NestJS 10+, TypeORM, class-validator) y `web/` (Next.js App Router, TypeScript) | Decisión del usuario; despliegue independiente |
+| D-A2 | `docker-compose.yml` sin cambios. Solo se modificaría para HU-E2 (healthcheck de la API), que es extra y lo exige el PDF | Decisión del usuario |
+| D-A3 | Carga por CLI: `npm run db:load` (Nest standalone application context) que reutiliza `ImportService` | Decisión del usuario |
+| D-A4 | Front 100% cliente en las vistas autenticadas (el token está en localStorage, así que no hay SSR autenticado) | Consecuencia de D-S9 |

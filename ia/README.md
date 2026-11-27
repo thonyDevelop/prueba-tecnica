@@ -1,0 +1,31 @@
+# Uso de IA en la prueba técnica
+
+## Herramientas
+
+| Herramienta | Modelo | Uso |
+|---|---|---|
+| Claude Code (CLI) | Claude Opus 5.5 | Análisis de los documentos, diseño de la arquitectura, plan de implementación y, después de que lo autorice, generación de código |
+
+## Cómo se usó
+
+1. **Análisis** ([prompts/01-analisis-inicial.md](prompts/01-analisis-inicial.md)). La IA leyó el PDF, el README, `docker-compose.yml`, `.env.example` y el CSV. Con eso elaboró un informe con requisitos, riesgos, inconsistencias del CSV y preguntas abiertas ([planes/01-informe-analisis.md](planes/01-informe-analisis.md)). En esta etapa no se escribió código.
+2. **Decisiones** ([prompts/02-decisiones-tecnicas.md](prompts/02-decisiones-tecnicas.md)). Revisé el informe y tomé las decisiones definitivas. La IA las convirtió en:
+   - [planes/02-matriz-decisiones.md](planes/02-matriz-decisiones.md): qué pide el PDF, qué se decidió y por qué.
+   - [planes/03-plan-implementacion.md](planes/03-plan-implementacion.md): etapas, modelo de datos y estructura de carpetas.
+   - [planes/04-secuencia-commits.md](planes/04-secuencia-commits.md)
+   - [planes/05-criterios-terminado.md](planes/05-criterios-terminado.md): criterios verificables por historia de usuario.
+3. **Implementación.** Pendiente de autorización. Se agregará un prompt por etapa en `prompts/`.
+
+## Qué acepté, modifiqué y descarté
+
+| Propuesta de la IA | Resultado | Motivo |
+|---|---|---|
+| "Opción B": respetar la interfaz del PDF y endurecer los puntos críticos de seguridad | **Aceptada** | Muestra criterio sin romper el contrato de endpoints que se va a evaluar |
+| UPC como `bigint` con relleno a 12 dígitos en la salida | **Modificada**: se usa `VARCHAR(12)` + CHECK de 12 dígitos + UNIQUE | Preserva los ceros a la izquierda sin transformaciones. Evita que `010433218194` y `10433218194` colisionen |
+| Corregir filas "reparables" del CSV (inferir la categoría a partir del prefijo, parsear `dd/MM/yyyy`) | **Descartada** | La política es no inventar ni inferir datos. Esas filas se rechazan con su motivo |
+| UPC duplicado: conservar el registro con `UpdatedDate` más reciente | **Aceptada** | Es el criterio objetivo disponible en los datos |
+| Que una recarga no pise las ediciones del CRUD | **Aceptada** (`ON CONFLICT DO NOTHING` + registro de UPC importados) | El CRUD es la operación diaria; el CSV es la carga inicial |
+| Carga mediante CLI y `POST /load` opcional y controlado | **Aceptada** | Más seguro y reproducible |
+| TypeORM | **Aceptada** | Idiomático en NestJS y con migraciones nativas |
+
+_Esta tabla se irá completando durante la implementación._

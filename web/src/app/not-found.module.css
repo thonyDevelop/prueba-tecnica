@@ -1,0 +1,13 @@
+.page {
+  display: grid;
+  gap: 24px;
+  justify-items: center;
+  align-content: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+
+.page > div {
+  width: 100%;
+  max-width: 480px;
+}

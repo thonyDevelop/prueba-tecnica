@@ -6,6 +6,7 @@ import { UsersModule } from '../users/users.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { RolesGuard } from './roles.guard';
 import { buildJwtOptions } from './jwt.config';
 
 @Module({
@@ -19,8 +20,10 @@ import { buildJwtOptions } from './jwt.config';
   controllers: [AuthController],
   providers: [
     AuthService,
-    // Guard global: todas las rutas exigen JWT salvo las marcadas con @Public().
+    // Guards globales, en este orden: primero autenticación (JWT), después
+    // autorización (@Roles). Todas las rutas exigen JWT salvo las @Public().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
 export class AuthModule {}

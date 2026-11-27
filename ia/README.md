@@ -40,5 +40,11 @@
 | Probar los guards con un controlador sonda solo en `test/` | **Aceptada** | No agrega endpoints fuera del contrato ni adelanta el CRUD |
 | Aceptar `addedBy`/`modifiedBy` del formulario (D-S11 original) | **Modificada** a pedido mío | Ahora son siempre el usuario autenticado (400 si el body intenta registrar a otro); `dateAdded` y `addedBy` no cambian al editar |
 | Comprobación de que la base de desarrollo no cambia, en su primera versión | **Corregida** | Comparaba por error la base de pruebas consigo misma; se detectó porque la suite completa fallaba |
+| Guardar el usuario o el rol en un estado de React aparte del token | **Descartada** | El token de localStorage es la única fuente; el rol se deriva de él con `useSyncExternalStore` y se sincroniza entre pestañas |
+| Leer el rol del JWT sin verificar en el Front | **Aceptada** con su límite documentado | Solo decide qué se muestra; la API valida firma, usuario y rol en cada petición. No hizo falta agregar `/auth/me` al backend |
+| Tailwind (opción por defecto de `create-next-app`) | **Descartada** | CSS Modules con tokens propios: sin dependencias nuevas y con identidad visual propia |
+| Mostrar las credenciales de prueba en la pantalla de login | **Descartada** | Quedan en el README; exponerlas en la interfaz es una mala práctica |
+| Pruebas del Front con `node:test` y type stripping | **Aceptada** | Mismo criterio que en la API: sin Jest ni dependencias nuevas |
+| Script de verificación en navegador que contaba los preflight `OPTIONS` | **Corregido** | Daba un falso fallo de "GET sin Authorization"; se filtró por método |
 
 _Esta tabla se irá completando durante la implementación._

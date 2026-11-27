@@ -231,3 +231,43 @@ El detalle técnico está en [09-api-productos.md](09-api-productos.md).
 - Comando para restablecer contraseñas.
 - No hay límite de intentos de login.
 - Versión de Node activa en nvm.
+
+## Etapa 6: Front, autenticación y estructura
+
+El detalle técnico está en [10-frontend.md](10-frontend.md).
+
+**Antes de implementar** se revisaron el PDF (§7, §9, HU-02 a HU-04), la matriz, las bitácoras y los controladores y DTOs reales de la API. Los contratos se confirmaron con `curl` contra la API en ejecución: login (200, 401 con sus dos mensajes, 400), payload `{ sub, username, role, iat }` sin `exp`, `GET /products` (109), `GET /categories` (5, `name: null`), subcategorías por categoría, 401 con un token inválido y CORS `*`.
+
+**Dependencias nuevas (solo en `web/`):** las de `create-next-app` 16.4.6 (`next`, `react`, `react-dom`, ESLint, TypeScript y tipos) y `prettier` 3.10.1, igual que en la API. Ninguna librería de UI, de estado, de HTTP ni de pruebas. `npm audit`: 0 vulnerabilidades.
+
+**Sin cambios en `api/`, en la base de datos ni en `docker-compose.yml`.**
+
+**Decisiones de implementación** (D-F1 a D-F8 en la matriz):
+
+| Decisión | Alternativa descartada | Motivo |
+|---|---|---|
+| Rol de la interfaz leído del JWT sin verificar | Endpoint `/auth/me` | No se cambia el backend; un token alterado lo rechaza la API (401) y se cierra la sesión |
+| Un 401 de una petición **autenticada** cierra la sesión; el 401 del login es un error de credenciales | Tratar todo 401 igual | El login fallido no debe "cerrar" una sesión que no existe |
+| `RequireAuth` es el único que redirige al login; el logout solo registra el motivo y borra el token | Redirigir también desde `signOut` | Con dos redirecciones compitiendo, la última pisaba el aviso de "sesión terminada" |
+| `/products` con resumen real y espacio de la tabla | Adelantar la tabla | La tabla es de la Etapa 7 y no se permiten datos simulados |
+| `/products/new` como ruta restringida sin formulario | No crearla | Permite comprobar ya la diferencia de navegación entre admin y manager (HU-04 #3, criterio 4.3) |
+| `type: module` y `engines.node >= 22.18` en `web/` | Jest/Vitest | `node:test` con type stripping, sin dependencias; el aviso `MODULE_TYPELESS_PACKAGE_JSON` desaparece |
+| Sin `.env.local` versionado: `web/.env.example` y valor por defecto `http://localhost:3000` | Exigir el archivo, como decía el plan | Funciona sin configurar nada y no se versionan archivos `.env` (D-S13). `web/.gitignore` se ajustó para versionar `.env.example` |
+| Commits de la etapa: scaffold, cliente y sesión, login, layout, módulo de productos, pruebas y documentación | Los tres commits del plan (22 a 24) | Commits más pequeños; el layout y la estructura de productos merecían el suyo |
+
+**Verificación:**
+- `npm ci` desde cero, typecheck, ESLint, Prettier, **34 de 34** pruebas y build de producción: sin errores con Node 22.23.5 (también con 26.13.1).
+- Recorrido en Chrome headless (script CDP propio, fuera del repositorio) sobre el build de producción y la API real: **32 de 32** comprobaciones (detalle en 10-frontend.md). Se revisaron capturas de escritorio y de móvil.
+- Búsqueda del valor de `JWT_SECRET`, de `JWT_SECRET` y de `X-Jwt-Secret` en `web/.next/static`: 0 resultados.
+- La base de desarrollo solo recibió lecturas (GET y login).
+
+**Problemas encontrados:**
+1. **Node cambió otra vez durante la sesión.** Al empezar, la shell tenía 22.23.5; al final, 26.13.1, por el cambio externo de nvm ya anotado. Las verificaciones finales del Front se repitieron con 22.23.5 en el `PATH`. La API usada en las pruebas manuales quedó corriendo con Node 26.13.1 (el primer arranque tomó el Node del `PATH` global) y no pude detenerla desde la sesión; es el mismo código de `api/dist`, sin cambios.
+2. **Mi primera versión del recorrido** contaba los preflight `OPTIONS` de CORS como peticiones sin `Authorization` y dio un falso fallo. Se filtraron por método.
+3. `create-next-app` dejó `@types/node` en `^20`; se subió a `^22`, la versión de Node del proyecto.
+4. Un comando con varios heredocs falló por comillas antes de escribir ningún archivo; los archivos se crearon después uno por uno.
+
+**Pendientes:**
+- Etapa 7: tabla, detalle, formulario (validaciones, pre-chequeo de UPC, selects dependientes, auditoría, token en el body) y eliminación.
+- README raíz (Etapa 8): pasos del Front.
+- Los de etapas anteriores siguen abiertos (Jest, `npm audit` de typeorm 0.3, restablecer contraseñas, límite de intentos de login, versión de Node en nvm).

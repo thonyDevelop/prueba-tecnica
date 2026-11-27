@@ -60,12 +60,12 @@ Petición ──► JwtAuthGuard (global) ──► RolesGuard (global) ──�
 | # | Riesgo | Origen | Mitigación aplicada | Riesgo que queda |
 |---|---|---|---|---|
 | R1 | Firmar con un secreto elegido por el cliente permite falsificar tokens | §7 `X-Jwt-Secret` | **No se implementó:** se usa siempre el secreto del servidor (D-S1) | Ninguno. Es una desviación documentada |
-| R2 | Secreto en `NEXT_PUBLIC_*` (visible en el navegador) | HU-03, notas | El Front no conocerá el secreto (D-S2, Etapa 6) | — |
+| R2 | Secreto en `NEXT_PUBLIC_*` (visible en el navegador) | HU-03, notas | **Etapa 6:** el Front no conoce el secreto ni envía `X-Jwt-Secret` (D-S2). 0 coincidencias en `web/.next/static` | — |
 | R3 | El token no expira y no se puede revocar | §7, HU-03 DoD | Comprobación contra la base de datos en cada petición (usuario y rol) | Un token robado sirve hasta que se borre el usuario o cambie su rol. `JWT_EXPIRES_IN` de `.env.example` se ignora a propósito |
 | R5 | Credenciales en la query string de un GET | §7 | Los logs registran la ruta sin la query; los errores no la repiten | Siguen quedando en el historial del navegador, en proxies y en logs de infraestructura |
 | R6 | Mensajes de login que permiten enumerar usuarios | HU-03 #2 | Ninguna (es un requisito explícito) | Un atacante puede averiguar qué usuarios existen |
 | R7 | Exponer el detalle técnico de los errores | HU-02 #10 | Desviación D-S4: `errorId` + mensaje; el detalle va al log | — |
-| R9 | Token en localStorage (robo por XSS) | §7, HU-03 #4 | Se resolverá en el Front (Etapa 6) | — |
+| R9 | Token en localStorage (robo por XSS) | §7, HU-03 #4 | **Etapa 6:** solo se guarda el token; React escapa el contenido, sin `dangerouslySetInnerHTML` ni scripts de terceros; un 401 descarta la sesión | Un XSS podría leer el token, que no expira. Detalle en 10-frontend.md |
 | R12 | `POST /load` público | §9 | Desactivado por defecto; solo usa `CSV_PATH`; es idempotente | Si se habilita, cualquiera con acceso a la API puede disparar una carga |
 | — | `JWT_SECRET` de ejemplo (`cambia-este-secreto`) | `.env.example` | Aviso en el log al arrancar | Hay que cambiarlo fuera de la evaluación |
 | — | Fuerza bruta en el login | — | Ninguna; no está en el alcance | No hay límite de intentos |

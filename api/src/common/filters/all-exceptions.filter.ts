@@ -42,7 +42,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const response = ctx.getResponse<Response>();
 
     const errorId = randomUUID();
-    const body = this.toErrorBody(exception);
+    const body = this.sanitize(this.toErrorBody(exception), request);
     const where = `[${errorId}] ${request.method} ${request.path}`;
 
     if (body.statusCode >= 500) {
@@ -62,6 +62,27 @@ export class AllExceptionsFilter implements ExceptionFilter {
       path: request.path,
       timestamp: toIsoUtc(new Date()),
     });
+  }
+
+  /**
+   * Evita devolver la query string en el mensaje (puede contener credenciales,
+   * p. ej. el login por GET). El 404 de rutas inexistentes de Nest
+   * ("Cannot GET /ruta?x=y") se reemplaza por un mensaje propio, y cualquier
+   * otra aparición de la URL completa se sustituye por la ruta sin query.
+   */
+  private sanitize(body: ErrorBody, request: Request): ErrorBody {
+    const clean = (msg: string): string => {
+      if (/^Cannot [A-Z]+ /.test(msg)) {
+        return `No existe la ruta ${request.method} ${request.path}`;
+      }
+      return request.originalUrl === request.path
+        ? msg
+        : msg.split(request.originalUrl).join(request.path);
+    };
+    const message = Array.isArray(body.message)
+      ? body.message.map(clean)
+      : clean(body.message);
+    return { ...body, message };
   }
 
   private toErrorBody(exception: unknown): ErrorBody {

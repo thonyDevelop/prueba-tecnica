@@ -12,12 +12,12 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { AppModule } from '../app.module';
+import { LoadCliModule } from './load-cli.module';
 import { ImportFailedError } from '../import/import.errors';
 import { ImportService, ImportSummary } from '../import/import.service';
 
 async function main(): Promise<number> {
-  const app = await NestFactory.createApplicationContext(AppModule, {
+  const app = await NestFactory.createApplicationContext(LoadCliModule, {
     logger: ['error', 'warn'],
   });
   try {

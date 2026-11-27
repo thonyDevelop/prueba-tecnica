@@ -7,6 +7,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Public } from '../common/decorators/public.decorator';
 import { ImportFailedError } from './import.errors';
 import { ImportService, ImportSummary } from './import.service';
 
@@ -16,8 +17,9 @@ import { ImportService, ImportSummary } from './import.service';
  * Decisión D-S12: está desactivado por defecto. Si LOAD_ENDPOINT_ENABLED no es
  * 'true', responde 404 igual que una ruta inexistente. El archivo es siempre el
  * CSV_PATH configurado: la petición no puede indicar una ruta. El enunciado pide
- * que funcione sin token; cuando exista el guard JWT global (Etapa 4), esta ruta
- * tendrá que marcarse como pública.
+ * que funcione sin token, por eso es una excepción @Public() al guard JWT global
+ * (riesgo documentado en D-S12: quien alcance la API con el endpoint habilitado
+ * puede disparar una carga; es idempotente y no acepta rutas).
  */
 @Controller('load')
 export class ImportController {
@@ -26,6 +28,7 @@ export class ImportController {
     private readonly config: ConfigService,
   ) {}
 
+  @Public()
   @Post()
   @HttpCode(HttpStatus.OK)
   async load(): Promise<ImportSummary> {

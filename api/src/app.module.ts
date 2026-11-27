@@ -1,11 +1,9 @@
 import { Module, ValidationPipe } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
 import { CatalogModule } from './catalog/catalog.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
-import { ENV_FILE_PATHS } from './config/env-files';
-import { validateEnv } from './config/env.validation';
+import { appConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
 import { ImportModule } from './import/import.module';
 import { ProductsModule } from './products/products.module';
@@ -13,12 +11,7 @@ import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      cache: true,
-      envFilePath: ENV_FILE_PATHS,
-      validate: validateEnv,
-    }),
+    appConfigModule(),
     DatabaseModule,
     AuthModule,
     UsersModule,

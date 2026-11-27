@@ -115,7 +115,7 @@ El detalle técnico está en [07-importador-csv.md](07-importador-csv.md).
 | Lector, validador y planificador como funciones puras; la base de datos solo en `ImportService` | Todo dentro del servicio | Permite probar las reglas sin base de datos y deja una arquitectura más fácil de defender |
 | Toda la carga en una sola transacción, con `pg_advisory_xact_lock` | Varias transacciones | Una carga fallida no deja nada a medias, y dos cargas simultáneas no compiten |
 | La ejecución fallida se registra en una transacción aparte (`finished_at` NULL, `summary.status = 'failed'`) | No registrarla | Trazabilidad sin datos de negocio inconsistentes. Si el archivo no existe, no hay SHA-256 y no se registra |
-| `import_ledger` registra solo los UPC que **la carga insertó** | Registrar también los UPC que se omitieron porque ya existían por el CRUD | Si el CRUD borra un producto que él mismo creó, una recarga podría volver a crearlo desde el CSV. Es un caso límite y queda como decisión pendiente |
+| ~~`import_ledger` registra solo los UPC que la carga insertó~~ | — | **Reemplazada en la corrección de cierre:** ahora se registran todos los UPC válidos procesados |
 | `alreadyProcessed` = ya existe una ejecución **terminada** con el mismo SHA-256 | Bloquear la recarga | El prompt pide distinguir las recargas, no impedirlas. La recarga es inocua |
 | `POST /load` implementado, desactivado por defecto (`LOAD_ENDPOINT_ENABLED=false` responde 404). Usa siempre `CSV_PATH`: no acepta rutas en la petición | Dejarlo para la Etapa 4 | Ya estaba previsto en el plan (commit 13) y no depende de la autenticación. **En la Etapa 4, el guard JWT global tendrá que marcarlo como público** |
 | `CSV_PATH` (por defecto `../data/productos.csv`) y `LOAD_ENDPOINT_ENABLED` agregadas a la validación del entorno, con valores por defecto | Agregarlas a `.env.example` | `.env.example` es un archivo original y no se modifica. Los valores por defecto bastan |
@@ -131,5 +131,25 @@ El detalle técnico está en [07-importador-csv.md](07-importador-csv.md).
 **Pendiente:**
 - Jest (Visual C++ Redistributable).
 - `npm audit` de `typeorm@0.3`.
-- Longitudes máximas: una descripción de más de 255 caracteres o un código de más de 20 o 30 caracteres no se valida como regla de fila. PostgreSQL lo rechaza y la carga **entera** se revierte. Hay una prueba que lo demuestra. ¿Se agrega como motivo de rechazo por fila?
-- Ledger y productos que ya existían por el CRUD (ver la tabla de decisiones).
+- ~~Longitudes máximas~~ y ~~ledger de productos que ya existían por el CRUD~~: resueltos en la corrección de cierre (ver abajo).
+
+### Corrección de cierre de la Etapa 3 (pedida por el usuario)
+
+**1. El ledger no cubría los productos que ya existían.** Antes, `import_ledger` registraba solo los UPC que la carga **insertaba**. Si un producto ya existía (creado desde el CRUD), la carga lo omitía sin registrarlo en el ledger. Al borrarlo, una recarga **lo volvía a crear** con los datos del CSV.
+- **Corrección:** se registran en el ledger **todos** los UPC válidos del archivo (los ganadores de cada grupo de UPC, con estado `accepted`), se hayan insertado o no.
+- **Sin cambio de esquema.** `import_rows` no se modifica.
+- El resumen agrega `ledger: { registered, total }`.
+- La prueba nueva sigue el escenario pedido: producto previo → carga → el UPC queda en el ledger → borrado → recarga → el producto no reaparece. Antes de dejarla, se comprobó que **falla con el código anterior** (el ledger tenía 0 filas para ese UPC) y pasa con el corregido.
+- **Base de desarrollo:** no se reinició ni se borraron datos. Ya tenía los 109 UPC válidos en el ledger, porque todos se habían insertado, así que la recarga registró 0 nuevos.
+
+**2. Longitudes máximas.** Una descripción, un código o un usuario de auditoría que superara el largo de su columna hacía fallar el INSERT y revertía **toda** la carga.
+- **Ahora se rechaza solo esa fila,** con `DESCRIPTION_TOO_LONG` (255), `CATEGORY_TOO_LONG` (20), `SUBCATEGORY_TOO_LONG` (30) o `AUDIT_USER_TOO_LONG` (100).
+- El largo se cuenta en puntos de código, como lo hace PostgreSQL: un emoji cuenta 1, no 2 como en UTF-16.
+- Un Id que no cabe en INTEGER (> 2 147 483 647) ahora guarda `source_id` NULL, con la misma regla que un Id no numérico. Antes también hacía fallar la carga entera.
+- Una prueba de integración compara `FIELD_LIMITS` con `information_schema` para detectar si el validador y el esquema se desalinean.
+
+**3. Ajuste en las pruebas de rollback.** Las dos pruebas que forzaban un error de base de datos con una descripción de 300 caracteres dejaron de servir, porque esa fila ahora se rechaza en el validador. Pasaron a usar **inyección de fallos**: un trigger temporal, creado solo en `productos_upc_test` y eliminado en un `finally`, que aborta el INSERT de un UPC concreto. Se verificó que el trigger no existe en la base de desarrollo.
+
+**Verificación:** typecheck, ESLint, Prettier y build sin errores. **43 de 43** pruebas pasan con Node 22.23.5 (26 unitarias y 17 de integración). `migration:generate --dryrun` responde "No changes".
+
+**Pendientes que siguen abiertos:** Jest (Visual C++ Redistributable), `npm audit` de typeorm 0.3, comando para restablecer contraseñas, `POST /load` como ruta pública en la Etapa 4, y la versión de Node activa en nvm.

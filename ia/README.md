@@ -33,5 +33,7 @@
 | Pruebas del importador con `node:test` en lugar de Jest | **Aceptada** | Jest 30 no corre en este equipo; no hay que ocultar el problema ni alterar el código de producción |
 | `relax_column_count: false` (D-I2 original) | **Modificada** a `true` + validación por fila | Con `false`, una fila mal formada abortaba la carga entera |
 | `returning(['upc_code'])` en el código generado por la IA | **Corregida** | TypeORM omitía el `RETURNING` y el ledger quedaba vacío; se detectó revisando el resumen de la primera carga |
+| Ledger solo con los UPC insertados por la carga (diseño inicial de la IA) | **Corregida** a pedido mío | Un producto que ya existía, al borrarse, reaparecía en la siguiente recarga. Ahora se registran todos los UPC válidos procesados |
+| Dejar que la base de datos rechace los textos demasiado largos | **Corregida** a pedido mío | Un solo campo largo revertía la carga entera. Ahora se rechaza por fila con un motivo claro |
 
 _Esta tabla se irá completando durante la implementación._

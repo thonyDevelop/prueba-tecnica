@@ -12,7 +12,31 @@ export const REJECTION_REASONS = {
   INVALID_DATE_ADDED: 'INVALID_DATE_ADDED',
   INVALID_UPDATED_DATE: 'INVALID_UPDATED_DATE',
   MISSING_AUDIT_USER: 'MISSING_AUDIT_USER',
+  DESCRIPTION_TOO_LONG: 'DESCRIPTION_TOO_LONG',
+  CATEGORY_TOO_LONG: 'CATEGORY_TOO_LONG',
+  SUBCATEGORY_TOO_LONG: 'SUBCATEGORY_TOO_LONG',
+  AUDIT_USER_TOO_LONG: 'AUDIT_USER_TOO_LONG',
 } as const;
+
+/**
+ * Límites reales de las columnas (migración InitialSchema). Superarlos haría
+ * fallar el INSERT y revertiría la carga entera; por eso se rechaza la fila.
+ * Una prueba de integración compara estos valores con information_schema.
+ */
+export const FIELD_LIMITS = {
+  upcDescription: 255, // products.upc_description VARCHAR(255)
+  categoryCode: 20, // categories.code / products.category_code VARCHAR(20)
+  subCategoryCode: 30, // subcategories.code / products.subcategory_code VARCHAR(30)
+  auditUser: 100, // products.added_by / modified_by VARCHAR(100)
+} as const;
+
+/** Máximo de products.source_id (INTEGER de PostgreSQL). */
+const PG_INTEGER_MAX = 2_147_483_647;
+
+/** Largo en caracteres, como lo mide PostgreSQL (puntos de código, no UTF-16). */
+function charLength(value: string): number {
+  return [...value].length;
+}
 
 /** Advertencias que no impiden aceptar la fila (decisión D-I9). */
 export const WARNINGS = {
@@ -86,6 +110,21 @@ export function validateCsvRow(fields: string[]): RowValidation {
   if (!rawAddedBy || !rawModifiedBy) {
     reasons.push(REJECTION_REASONS.MISSING_AUDIT_USER);
   }
+  if (charLength(rawDescription) > FIELD_LIMITS.upcDescription) {
+    reasons.push(REJECTION_REASONS.DESCRIPTION_TOO_LONG);
+  }
+  if (charLength(categoryCode) > FIELD_LIMITS.categoryCode) {
+    reasons.push(REJECTION_REASONS.CATEGORY_TOO_LONG);
+  }
+  if (charLength(subCategoryCode) > FIELD_LIMITS.subCategoryCode) {
+    reasons.push(REJECTION_REASONS.SUBCATEGORY_TOO_LONG);
+  }
+  if (
+    charLength(rawAddedBy) > FIELD_LIMITS.auditUser ||
+    charLength(rawModifiedBy) > FIELD_LIMITS.auditUser
+  ) {
+    reasons.push(REJECTION_REASONS.AUDIT_USER_TOO_LONG);
+  }
 
   const warnings: ImportWarning[] = [];
   if (!rawDescription) warnings.push(WARNINGS.EMPTY_DESCRIPTION);
@@ -105,8 +144,11 @@ export function validateCsvRow(fields: string[]): RowValidation {
     warnings,
     data: {
       // El Id del CSV es solo informativo (no es obligatorio ni único). Si no
-      // es un entero, se guarda NULL en lugar de rechazar la fila.
-      sourceId: /^\d+$/.test(rawId) ? Number(rawId) : null,
+      // es un entero que quepa en INTEGER, se guarda NULL en lugar de rechazar la fila.
+      sourceId:
+        /^\d+$/.test(rawId) && Number(rawId) <= PG_INTEGER_MAX
+          ? Number(rawId)
+          : null,
       upcDescription: rawDescription || null,
       upcCode: rawUpc,
       categoryCode,

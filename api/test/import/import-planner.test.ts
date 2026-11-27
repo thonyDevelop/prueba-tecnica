@@ -10,7 +10,10 @@ import { describe, it } from 'node:test';
 import { parseIsoUtc } from '../../src/common/utils/iso-date';
 import { hasValidUpcCheckDigit } from '../../src/common/utils/upc';
 import { readCatalogCsv } from '../../src/import/csv-reader';
-import { validateCsvRow } from '../../src/import/csv-row.validator';
+import {
+  FIELD_LIMITS,
+  validateCsvRow,
+} from '../../src/import/csv-row.validator';
 import { planImport } from '../../src/import/import-planner';
 import { ImportFailedError } from '../../src/import/import.errors';
 
@@ -121,6 +124,52 @@ describe('validateCsvRow', () => {
   it('dígito verificador UPC-A', () => {
     assert.equal(hasValidUpcCheckDigit('012345678905'), true);
     assert.equal(hasValidUpcCheckDigit('600133890832'), false);
+  });
+  it('rechaza campos que superan los límites de la base de datos', () => {
+    const r = validateCsvRow(
+      row(
+        '1',
+        'x'.repeat(FIELD_LIMITS.upcDescription + 1),
+        '012345678905',
+        'C'.repeat(FIELD_LIMITS.categoryCode + 1),
+        'S'.repeat(FIELD_LIMITS.subCategoryCode + 1),
+        '2026-01-01T00:00:00Z',
+        '2026-01-01T00:00:00Z',
+        'a',
+        'u'.repeat(FIELD_LIMITS.auditUser + 1),
+      ),
+    );
+    assert.ok(!r.valid);
+    assert.deepEqual(r.reasons, [
+      'DESCRIPTION_TOO_LONG',
+      'CATEGORY_TOO_LONG',
+      'SUBCATEGORY_TOO_LONG',
+      'AUDIT_USER_TOO_LONG',
+    ]);
+  });
+  it('acepta los límites exactos y cuenta caracteres como PostgreSQL (emojis = 1)', () => {
+    const r = validateCsvRow(
+      row(
+        '1',
+        '😀'.repeat(FIELD_LIMITS.upcDescription),
+        '012345678905',
+        'C'.repeat(FIELD_LIMITS.categoryCode),
+        'S'.repeat(FIELD_LIMITS.subCategoryCode),
+        '2026-01-01T00:00:00Z',
+        '2026-01-01T00:00:00Z',
+        'u'.repeat(FIELD_LIMITS.auditUser),
+        'b',
+      ),
+    );
+    assert.ok(r.valid);
+  });
+  it('guarda source_id NULL si el Id no cabe en INTEGER', () => {
+    const r = validateCsvRow(['2147483648', ...VALID.slice(1)]);
+    assert.ok(r.valid);
+    assert.equal(r.data.sourceId, null);
+    const ok = validateCsvRow(['2147483647', ...VALID.slice(1)]);
+    assert.ok(ok.valid);
+    assert.equal(ok.data.sourceId, 2147483647);
   });
 });
 

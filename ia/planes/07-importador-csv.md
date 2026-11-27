@@ -59,10 +59,11 @@ import.controller.ts (POST /load) ┘   (desactivado por defecto)
 | CategoryCode vacío / SubCategoryCode vacío | Rechazo `MISSING_CATEGORY` / `MISSING_SUBCATEGORY` |
 | DateAdded / UpdatedDate que no son `YYYY-MM-DDTHH:mm:ssZ` o que no existen (validación de ida y vuelta: `2026-02-30` se rechaza) | Rechazo `INVALID_DATE_ADDED` / `INVALID_UPDATED_DATE` |
 | AddedBy o ModifiedBy vacíos | Rechazo `MISSING_AUDIT_USER` (D-I6) |
+| Descripción > 255, CategoryCode > 20, SubCategoryCode > 30, AddedBy/ModifiedBy > 100 caracteres (los límites reales de las columnas, contados como en PostgreSQL) | Rechazo `DESCRIPTION_TOO_LONG` / `CATEGORY_TOO_LONG` / `SUBCATEGORY_TOO_LONG` / `AUDIT_USER_TOO_LONG` |
 | Descripción vacía | Advertencia `EMPTY_DESCRIPTION`; se guarda NULL |
 | UpdatedDate anterior a DateAdded | Advertencia `UPDATED_BEFORE_ADDED` |
 | Dígito verificador UPC-A inválido | Advertencia `UPC_CHECK_DIGIT` |
-| Id que no es un entero | `source_id` NULL. El Id no es obligatorio según §6; no ocurre en el CSV |
+| Id que no es un entero o no cabe en INTEGER (> 2 147 483 647) | `source_id` NULL. El Id no es obligatorio según §6; no ocurre en el CSV |
 
 Una fila rechazada acumula **todos** sus motivos.
 
@@ -78,7 +79,7 @@ Una fila rechazada acumula **todos** sus motivos.
 | Categorías, subcategorías | PK y `ON CONFLICT DO NOTHING` |
 | Productos | Solo se insertan los UPC que no están en `import_ledger`. Además, `ON CONFLICT (upc_code) DO NOTHING` protege los que ya existen en `products` (por ejemplo, creados desde el CRUD) |
 | Ediciones del CRUD | Nunca se ejecuta un UPDATE sobre `products` |
-| Productos eliminados | Su UPC sigue en `import_ledger`, así que no se reinserta |
+| Productos eliminados | El ledger registra **todos** los UPC válidos procesados, también los que ya existían y no se insertaron. Un producto eliminado nunca se vuelve a crear desde el CSV |
 | Filas originales | `UNIQUE (file_sha256, line_number)`: el mismo archivo no duplica filas |
 | Usuarios | `UNIQUE (username)`: si ya existen, no se vuelve a calcular el hash ni se insertan |
 | Ejecuciones | Cada ejecución crea su propia fila en `import_runs`. `alreadyProcessed = true` indica que ese SHA-256 ya tenía una carga terminada |
@@ -128,10 +129,10 @@ cd api && npm run test:import     # requiere PostgreSQL levantado
 
 | Archivo | Tipo | Pruebas |
 |---|---|---|
-| `test/import/import-planner.test.ts` | Unitarias, sin base de datos | 23 |
-| `test/import/import.integration.test.ts` | Integración, contra `productos_upc_test` (base aparte, creada automáticamente) | 14 |
+| `test/import/import-planner.test.ts` | Unitarias, sin base de datos | 26 |
+| `test/import/import.integration.test.ts` | Integración, contra `productos_upc_test` (base aparte, creada automáticamente) | 17 |
 
-Resultado: **37 de 37** pasan, tanto con Node 22.23.5 como con Node 26.13.1. Cubren los 17 puntos que pidió el prompt de la etapa:
+Resultado: **43 de 43** pasan con Node 22.23.5 (después de la corrección de cierre; antes, 37 de 37 con Node 22 y con Node 26). Cubren los 17 puntos que pidió el prompt de la etapa:
 - totales;
 - productos, categorías y subcategorías;
 - rechazos y advertencias;

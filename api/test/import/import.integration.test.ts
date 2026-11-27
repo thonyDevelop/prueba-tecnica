@@ -16,6 +16,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataSource } from 'typeorm';
 import { ENV_FILE_PATHS } from '../../src/config/env-files';
 import { buildDataSourceOptions } from '../../src/database/typeorm.config';
+import { FIELD_LIMITS } from '../../src/import/csv-row.validator';
 import { ImportFailedError } from '../../src/import/import.errors';
 import { ImportService } from '../../src/import/import.service';
 
@@ -121,6 +122,7 @@ describe('Carga inicial de data/productos.csv', () => {
     });
     assert.deepEqual(s.categories, { created: 5, total: 5 });
     assert.deepEqual(s.subcategories, { created: 17, total: 17 });
+    assert.deepEqual(s.ledger, { registered: 109, total: 109 });
     assert.deepEqual(s.users, { created: 2, total: 2 });
     assert.equal(s.alreadyProcessed, false);
     assert.match(s.fileSha256, /^[0-9a-f]{64}$/);
@@ -268,6 +270,7 @@ describe('Idempotencia', () => {
     });
     assert.deepEqual(s.categories, { created: 0, total: 5 });
     assert.deepEqual(s.subcategories, { created: 0, total: 17 });
+    assert.deepEqual(s.ledger, { registered: 0, total: 109 });
     assert.deepEqual(s.users, { created: 0, total: 2 });
     assert.deepEqual(s.importRows, { registered: 0, alreadyRegistered: 120 });
     assert.deepEqual(await counts(), { ...before, import_runs: 2 });
@@ -304,22 +307,95 @@ describe('Idempotencia', () => {
   });
 
   it('un UPC creado antes desde el CRUD no se sobrescribe con los datos del CSV', async () => {
-    await dataSource.query(`INSERT INTO categories (code) VALUES ('LAC')`);
-    await dataSource.query(
-      `INSERT INTO subcategories (code, category_code) VALUES ('LAC-LEC', 'LAC')`,
-    );
-    await dataSource.query(
-      `INSERT INTO products (upc_code, upc_description, category_code, subcategory_code,
-                             date_added, updated_date, added_by, modified_by)
-       VALUES ('778100434956', 'Creado por CRUD', 'LAC', 'LAC-LEC', now(), now(), 'admin', 'admin')`,
-    );
+    await seedCrudProduct('778100434956', 'Creado por CRUD');
     const s = await service.importFile(CSV_PATH);
     assert.equal(s.products.created, 108);
     assert.equal(s.products.skippedExistingInCatalog, 1);
+    assert.deepEqual(s.ledger, { registered: 109, total: 109 });
     const [p] = await q<{ upc_description: string }>(
       `SELECT upc_description FROM products WHERE upc_code = '778100434956'`,
     );
     assert.equal(p.upc_description, 'Creado por CRUD');
+  });
+
+  it('un producto que existía antes de la primera carga y luego se elimina no reaparece al recargar', async () => {
+    // 1. El producto existe antes de la primera importación (creado por el CRUD).
+    await seedCrudProduct('778100434956', 'Creado por CRUD');
+    // 2. La importación no lo inserta, pero registra su UPC en el ledger.
+    const first = await service.importFile(CSV_PATH);
+    assert.equal(first.products.skippedExistingInCatalog, 1);
+    const ledger = await q<unknown>(
+      `SELECT 1 FROM import_ledger WHERE upc_code = '778100434956'`,
+    );
+    assert.equal(ledger.length, 1);
+    // 3. Se elimina el producto.
+    await dataSource.query(
+      `DELETE FROM products WHERE upc_code = '778100434956'`,
+    );
+    // 4. Se vuelve a ejecutar la importación.
+    const second = await service.importFile(CSV_PATH);
+    // 5. El producto no reaparece.
+    assert.equal(second.products.created, 0);
+    assert.equal(second.products.skippedAlreadyImported, 109);
+    assert.equal(second.products.total, 108);
+    const found = await q<unknown>(
+      `SELECT 1 FROM products WHERE upc_code = '778100434956'`,
+    );
+    assert.equal(found.length, 0);
+    // La trazabilidad de las filas originales no cambia.
+    const [rows] = await q<{ n: number }>(
+      `SELECT count(*)::int AS n FROM import_rows`,
+    );
+    assert.equal(rows.n, 120);
+  });
+});
+
+describe('Longitudes máximas', () => {
+  it('los límites del validador coinciden con las columnas reales de PostgreSQL', async () => {
+    const cols = await q<{ col: string; len: number }>(
+      `SELECT table_name || '.' || column_name AS col, character_maximum_length AS len
+       FROM information_schema.columns
+       WHERE table_schema = 'public' AND character_maximum_length IS NOT NULL`,
+    );
+    const len = (col: string) => cols.find((c) => c.col === col)?.len;
+    assert.equal(len('products.upc_description'), FIELD_LIMITS.upcDescription);
+    assert.equal(len('products.category_code'), FIELD_LIMITS.categoryCode);
+    assert.equal(len('categories.code'), FIELD_LIMITS.categoryCode);
+    assert.equal(len('subcategories.code'), FIELD_LIMITS.subCategoryCode);
+    assert.equal(
+      len('products.subcategory_code'),
+      FIELD_LIMITS.subCategoryCode,
+    );
+    assert.equal(len('products.added_by'), FIELD_LIMITS.auditUser);
+    assert.equal(len('products.modified_by'), FIELD_LIMITS.auditUser);
+  });
+
+  it('rechaza por fila los campos demasiado largos sin abortar la carga', async () => {
+    const d = '2026-01-01T00:00:00Z';
+    const file = writeCsv('lengths.csv', [
+      `1,Ok,012345678905,BEB,BEB-AGU,${d},${d},a,b`,
+      `2,${'x'.repeat(256)},036000291452,BEB,BEB-AGU,${d},${d},a,b`,
+      `3,Ok,042100005264,${'C'.repeat(21)},BEB-AGU,${d},${d},a,b`,
+      `4,Ok,070847811169,BEB,${'S'.repeat(31)},${d},${d},a,b`,
+      `5,Ok,049000028911,BEB,BEB-AGU,${d},${d},${'u'.repeat(101)},b`,
+      // Límites exactos: se aceptan (255 emojis = 255 caracteres en PostgreSQL).
+      `6,${'😀'.repeat(255)},011110856807,${'C'.repeat(20)},${'S'.repeat(30)},${d},${d},${'u'.repeat(100)},b`,
+    ]);
+    const s = await service.importFile(file);
+    assert.deepEqual(
+      s.rejected.map((r) => [r.sourceId, r.reasons.join('|')]),
+      [
+        ['2', 'DESCRIPTION_TOO_LONG'],
+        ['3', 'CATEGORY_TOO_LONG'],
+        ['4', 'SUBCATEGORY_TOO_LONG'],
+        ['5', 'AUDIT_USER_TOO_LONG'],
+      ],
+    );
+    assert.equal(s.products.created, 2);
+    const [row] = await q<{ n: number }>(
+      `SELECT char_length(upc_description)::int AS n FROM products WHERE source_id = 6`,
+    );
+    assert.equal(row.n, 255);
   });
 });
 
@@ -338,14 +414,16 @@ describe('Archivos con errores', () => {
   });
 
   it('un fallo de base de datos a mitad de la carga revierte todo (transacción)', async () => {
-    // La fila de la línea 3 es válida para el validador, pero su descripción
-    // supera VARCHAR(255). PostgreSQL falla al insertar los productos, cuando ya
-    // se habían insertado la ejecución, las categorías y las subcategorías.
+    // Inyección de fallo SOLO en la base de pruebas: un trigger aborta el INSERT
+    // del UPC 036000291452, cuando ya se insertaron la ejecución, las categorías
+    // y las subcategorías.
     const file = writeCsv('db-failure.csv', [
       '1,Ok,012345678905,BEB,BEB-AGU,2026-01-01T00:00:00Z,2026-01-01T00:00:00Z,a,b',
-      `2,${'x'.repeat(300)},036000291452,BEB,BEB-AGU,2026-01-01T00:00:00Z,2026-01-01T00:00:00Z,a,b`,
+      '2,Falla,036000291452,BEB,BEB-AGU,2026-01-01T00:00:00Z,2026-01-01T00:00:00Z,a,b',
     ]);
-    await assert.rejects(service.importFile(file));
+    await withFailingInsert('036000291452', () =>
+      assert.rejects(service.importFile(file)),
+    );
     assert.deepEqual(await counts(), { ...EMPTY, import_runs: 1 });
   });
 
@@ -353,9 +431,11 @@ describe('Archivos con errores', () => {
     await service.importFile(CSV_PATH);
     const before = await counts();
     const file = writeCsv('db-failure-2.csv', [
-      `2,${'x'.repeat(300)},036000291452,NEW,NEW-SUB,2026-01-01T00:00:00Z,2026-01-01T00:00:00Z,a,b`,
+      '2,Falla,036000291452,NEW,NEW-SUB,2026-01-01T00:00:00Z,2026-01-01T00:00:00Z,a,b',
     ]);
-    await assert.rejects(service.importFile(file));
+    await withFailingInsert('036000291452', () =>
+      assert.rejects(service.importFile(file)),
+    );
     assert.deepEqual(await counts(), {
       ...before,
       import_runs: before.import_runs + 1,
@@ -373,3 +453,46 @@ describe('Archivos con errores', () => {
     );
   });
 });
+
+/** Inserta un producto (y su catálogo) como si lo hubiera creado el CRUD. */
+async function seedCrudProduct(upc: string, description: string) {
+  await dataSource.query(`INSERT INTO categories (code) VALUES ('LAC')`);
+  await dataSource.query(
+    `INSERT INTO subcategories (code, category_code) VALUES ('LAC-LEC', 'LAC')`,
+  );
+  await dataSource.query(
+    `INSERT INTO products (upc_code, upc_description, category_code, subcategory_code,
+                           date_added, updated_date, added_by, modified_by)
+     VALUES ($1, $2, 'LAC', 'LAC-LEC', now(), now(), 'admin', 'admin')`,
+    [upc, description],
+  );
+}
+
+/**
+ * Inyección de fallos para probar el rollback: crea temporalmente un trigger que
+ * hace fallar el INSERT de un UPC concreto. Solo existe en la base de pruebas y
+ * se elimina al terminar.
+ */
+async function withFailingInsert(upc: string, fn: () => Promise<unknown>) {
+  if (!/^\d{12}$/.test(upc)) throw new Error('UPC de prueba inválido');
+  await dataSource.query(`
+    CREATE OR REPLACE FUNCTION test_fail_insert() RETURNS trigger AS $fn$
+    BEGIN
+      IF NEW.upc_code = '${upc}' THEN
+        RAISE EXCEPTION 'fallo inyectado por la prueba';
+      END IF;
+      RETURN NEW;
+    END $fn$ LANGUAGE plpgsql`);
+  await dataSource.query(
+    `CREATE TRIGGER test_fail_insert BEFORE INSERT ON products
+     FOR EACH ROW EXECUTE FUNCTION test_fail_insert()`,
+  );
+  try {
+    await fn();
+  } finally {
+    await dataSource.query(
+      `DROP TRIGGER IF EXISTS test_fail_insert ON products`,
+    );
+    await dataSource.query(`DROP FUNCTION IF EXISTS test_fail_insert()`);
+  }
+}

@@ -45,6 +45,8 @@ export interface ImportSummary {
     skippedExistingInCatalog: number;
     total: number;
   };
+  /** UPC válidos registrados en import_ledger (procesados al menos una vez). */
+  ledger: { registered: number; total: number };
   users: { created: number; total: number };
   importRows: { registered: number; alreadyRegistered: number };
   rejected: { line: number; sourceId: string; reasons: string[] }[];
@@ -158,7 +160,8 @@ export class ImportService {
         name: null,
       })),
     );
-    const productResult = await this.insertNewProducts(manager, plan);
+    const { products: productResult, ledgerRegistered } =
+      await this.insertNewProducts(manager, plan);
     const rowsRegistered = await this.insertIgnore(
       manager,
       ImportRow,
@@ -198,6 +201,10 @@ export class ImportService {
         total: await manager.count(Subcategory),
       },
       products: { ...productResult, total: await manager.count(Product) },
+      ledger: {
+        registered: ledgerRegistered,
+        total: await manager.count(ImportLedger),
+      },
       users: { created: usersCreated, total: await manager.count(User) },
       importRows: {
         registered: rowsRegistered,
@@ -228,20 +235,31 @@ export class ImportService {
   }
 
   /**
-   * Inserta solo los productos cuyo UPC no esté en import_ledger (ya importado
+   * Inserta solo los productos cuyo UPC no esté en import_ledger (ya procesado
    * antes, aunque luego se haya editado o borrado) ni en products (por ejemplo,
-   * creado desde el CRUD). Registra en el ledger los UPC insertados.
+   * creado desde el CRUD).
+   *
+   * Registra en el ledger **todos** los UPC válidos del archivo, incluidos los
+   * que no se insertaron porque el producto ya existía. Así, si ese producto se
+   * borra después, una recarga no lo vuelve a crear con los datos del CSV
+   * (decisión D-I11).
    */
   private async insertNewProducts(
     manager: EntityManager,
     plan: ImportPlan,
-  ): Promise<Omit<ImportSummary['products'], 'total'>> {
+  ): Promise<{
+    products: Omit<ImportSummary['products'], 'total'>;
+    ledgerRegistered: number;
+  }> {
     const upcs = plan.products.map((p) => p.upcCode);
     if (upcs.length === 0) {
       return {
-        created: 0,
-        skippedAlreadyImported: 0,
-        skippedExistingInCatalog: 0,
+        products: {
+          created: 0,
+          skippedAlreadyImported: 0,
+          skippedExistingInCatalog: 0,
+        },
+        ledgerRegistered: 0,
       };
     }
 
@@ -271,16 +289,21 @@ export class ImportService {
     }
 
     const now = new Date();
-    await this.insertIgnore(
+    const ledgerRegistered = await this.insertIgnore(
       manager,
       ImportLedger,
-      inserted.map((r) => ({ upcCode: r.upc_code, firstImportedAt: now })),
+      upcs
+        .filter((upc) => !inLedger.has(upc))
+        .map((upcCode) => ({ upcCode, firstImportedAt: now })),
     );
 
     return {
-      created: inserted.length,
-      skippedAlreadyImported: inLedger.size,
-      skippedExistingInCatalog: candidates.length - inserted.length,
+      products: {
+        created: inserted.length,
+        skippedAlreadyImported: inLedger.size,
+        skippedExistingInCatalog: candidates.length - inserted.length,
+      },
+      ledgerRegistered,
     };
   }
 

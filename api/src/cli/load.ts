@@ -71,6 +71,7 @@ function printSummary(s: ImportSummary): void {
     `Categorías:      ${s.categories.created} creadas, ${s.categories.total} en total`,
     `Subcategorías:   ${s.subcategories.created} creadas, ${s.subcategories.total} en total`,
     `Productos:       ${s.products.created} creados, ${s.products.skippedAlreadyImported} ya importados antes, ${s.products.skippedExistingInCatalog} ya existían en el catálogo, ${s.products.total} en total`,
+    `UPC en ledger:   ${s.ledger.registered} registrados, ${s.ledger.total} en total`,
     `Usuarios:        ${s.users.created} creados, ${s.users.total} en total`,
   ];
 

@@ -2,7 +2,7 @@
 
 API REST hecha con **NestJS 11 + TypeORM 0.3 + PostgreSQL 16**.
 
-> Estado: **Etapa 4 (autenticación y autorización)**. Todavía no hay endpoints de productos ni de categorías (Etapa 5). El plan está en [`../ia/planes/03-plan-implementacion.md`](../ia/planes/03-plan-implementacion.md).
+> Estado: **Etapa 5 (API de productos y catálogo)**. Falta el Front (Etapa 6). El plan está en [`../ia/planes/03-plan-implementacion.md`](../ia/planes/03-plan-implementacion.md).
 
 ## Requisitos
 
@@ -57,6 +57,7 @@ npm run db:load       # carga inicial del CSV (idempotente)
 npm run db:load -- <ruta.csv>   # carga desde otro archivo
 npm run test:import   # pruebas del importador (node:test; requiere PostgreSQL)
 npm run test:auth     # pruebas de autenticación y roles
+npm run test:products # pruebas de productos y catálogo
 npm run test:node     # todas las pruebas node:test
                        # generar una migración a partir de las entidades
 ```
@@ -73,7 +74,10 @@ src/
 │  ├─ filters/                AllExceptionsFilter (formato único de error)
 │  └─ utils/                  iso-date (formato YYYY-MM-DDTHH:mm:ssZ)
 ├─ catalog/                   category.entity, subcategory.entity
-├─ products/                  product.entity
+├─ products/                  controller, service, DTOs (POST/PUT/PATCH), reglas de auditoría, respuesta
+├─ catalog/ (API)             GET /categories y subcategorías
+├─ common/pipes, validators/  ParseIdPipe, @IsIsoUtcDate
+├─ products/ (entidad)        product.entity
 ├─ users/                     user.entity, role
 ├─ import/                    importador: csv-reader, csv-row.validator, import-planner,
 │                             import.service, import.controller (POST /load), entidades de trazabilidad
@@ -154,3 +158,40 @@ curl -G http://localhost:3000/auth/login   --data-urlencode "username=admin@prue
 - **El rol efectivo se lee de la base de datos en cada petición:** un token con un rol alterado o de un usuario que ya no existe responde 401.
 
 El detalle y los riesgos de seguridad documentados están en [`../ia/planes/08-autenticacion.md`](../ia/planes/08-autenticacion.md).
+
+## Endpoints
+
+| Método | Ruta | Token | Rol | Respuesta |
+|---|---|---|---|---|
+| GET | `/auth/login?username=&password=` | — | — | `{ accessToken }` |
+| GET | `/products` | Bearer | admin, manager | todos los productos |
+| GET | `/products/:id` | Bearer | admin, manager | detalle o 404 |
+| POST | `/products` | `body.token` | admin | 201 producto creado |
+| PUT / PATCH | `/products/:id` | `body.token` | admin | producto actualizado |
+| GET | `/products/:id/delete` | Bearer | admin | `{ deleted: true, id }` |
+| DELETE | `/products/:id` | `body.token` | admin | `{ deleted: true, id }` |
+| GET | `/categories` | Bearer | admin, manager | `[{ code, name }]` |
+| GET | `/categories/:categoryCode/subcategories` | Bearer | admin, manager | `[{ code, categoryCode, name }]` |
+| POST | `/load` | — | — | resumen de la carga (desactivado por defecto) |
+
+Ejemplo de creación:
+
+```bash
+curl -X POST http://localhost:3000/products -H "Content-Type: application/json" -d '{
+  "token": "<accessToken del admin>",
+  "upcCode": "036000291452", "upcDescription": "Producto nuevo",
+  "categoryCode": "LAC", "subCategoryCode": "LAC-LEC",
+  "dateAdded": "2026-01-15T14:30:00Z", "updatedDate": "2026-01-15T14:30:00Z"
+}'
+```
+
+**Errores:**
+- 400 por un campo obligatorio, un formato, una longitud o una clasificación inválidos (un mensaje por campo);
+- 401 por un token ausente o inválido;
+- 403 si el rol no tiene permiso;
+- 404 si el producto o la categoría no existen;
+- 409 si el UPC está duplicado.
+
+**Auditoría:** `addedBy` y `modifiedBy` son siempre el usuario autenticado. `dateAdded` y `addedBy` no cambian al editar.
+
+El detalle está en [`../ia/planes/09-api-productos.md`](../ia/planes/09-api-productos.md).

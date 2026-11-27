@@ -38,5 +38,7 @@
 | Hacer configurable la expiración del JWT con `JWT_EXPIRES_IN` (D-S5 original) | **Descartada** | El PDF exige que el token no expire y `.env.example` trae `1h`. La variable se ignora y el riesgo se mitiga validando usuario y rol contra la base de datos |
 | Guards globales con `@Public()` y el rol tomado de la base de datos en cada petición | **Aceptada** | Las rutas quedan protegidas por defecto y el backend es la autoridad de los permisos |
 | Probar los guards con un controlador sonda solo en `test/` | **Aceptada** | No agrega endpoints fuera del contrato ni adelanta el CRUD |
+| Aceptar `addedBy`/`modifiedBy` del formulario (D-S11 original) | **Modificada** a pedido mío | Ahora son siempre el usuario autenticado (400 si el body intenta registrar a otro); `dateAdded` y `addedBy` no cambian al editar |
+| Comprobación de que la base de desarrollo no cambia, en su primera versión | **Corregida** | Comparaba por error la base de pruebas consigo misma; se detectó porque la suite completa fallaba |
 
 _Esta tabla se irá completando durante la implementación._

@@ -191,3 +191,43 @@ El detalle técnico está en [08-autenticacion.md](08-autenticacion.md).
 - Comando para restablecer contraseñas.
 - No hay límite de intentos de login (fuera del alcance).
 - Qué versión de Node dejar activa en nvm (el proyecto usa 22.23.5).
+
+## Etapa 5: API de productos y catálogo
+
+El detalle técnico está en [09-api-productos.md](09-api-productos.md).
+
+**Comparación con el contrato del PDF (§9, HU-02 y HU-04):** se implementan las 7 rutas exigidas, con sus métodos (incluido el GET de eliminación). Además se agregó `DELETE /products/:id`, que ya estaba aprobado en D-E1 y que §9 permite ("Puedes agregar los que consideres necesarios"). No se implementaron paginación, filtros, búsqueda ni orden configurable, porque el PDF no los define (D-E7).
+
+**Sin dependencias nuevas. Sin cambios de esquema ni migraciones.**
+
+**Decisiones de implementación:**
+
+| Decisión | Alternativa descartada | Motivo |
+|---|---|---|
+| `addedBy`/`modifiedBy` = usuario autenticado; 400 si el body trae otro | Aceptarlos tal cual, como decía D-S11 originalmente | La instrucción de la etapa prohíbe suplantar a otro usuario. Se mantiene el contrato del formulario: reenviar los mismos valores está permitido |
+| `dateAdded`/`addedBy` inmutables al editar (400 si cambian) | Sobrescribirlos sin avisar | Integridad de la auditoría con un error explícito |
+| Fechas aceptadas del body | Ignorarlas siempre | HU-02 #7 exige guardarlas "tal como el usuario las ve". El riesgo está documentado |
+| Errores de clasificación (categoría o subcategoría inexistente, o de otra categoría) → 400 | 404 o 422 | Es un error de los datos enviados; mantiene la coherencia con HU-02 #4 (400) |
+| `ValidationPipe` con `stopAtFirstError` | Varios mensajes por campo | Un mensaje claro por campo (HU-02 #4). Afecta también al login: `"password es obligatorio"` |
+| `ParseIdPipe`: 400 si no es entero positivo; 404 si excede INTEGER | `ParseIntPipe` | Con `ParseIntPipe`, un id como `99999999999` llegaba a PostgreSQL y provocaba un error 22003 (500) |
+| Los límites del DTO reutilizan `FIELD_LIMITS` de `import/csv-row.validator.ts` | Moverlos a `common/` | La etapa prohíbe tocar el importador. Están validados contra `information_schema` |
+| Una escritura por operación, sin transacción explícita | Transacciones en todas las operaciones | No hay varias escrituras relacionadas; la integridad la garantizan las restricciones de PostgreSQL |
+| PUT con descripción ausente → NULL; PATCH con descripción ausente → sin cambio | — | Semántica estándar de reemplazo y de actualización parcial (D-E2) |
+| Código de categoría en la URL normalizado (`/categories/lac/subcategories`) | Distinguir mayúsculas | Es la misma normalización que en la carga y en el DTO |
+
+**Verificación:**
+- Pruebas manuales con `curl` **contra `productos_upc_test`** para no escribir en la base de desarrollo. El catálogo y los GET también se probaron contra la base de desarrollo, que son solo lecturas.
+- 126 de 126 pruebas pasan, dos veces seguidas (43 del importador, 37 de autenticación y 46 de productos). typecheck, ESLint, Prettier y build sin errores.
+- La base de desarrollo sigue igual: 109 productos, 109 UPC en el ledger, 120 filas registradas, 2 usuarios y 0 productos creados por la API.
+
+**Problemas encontrados:**
+1. **Error en la prueba que protege la base de desarrollo.** `auth-test-env.ts` reemplazaba `DATABASE_URL` por la base de pruebas antes de que la prueba leyera la URL "de desarrollo", así que la comprobación comparaba la base de pruebas consigo misma. Solo fallaba cuando el estado de esa base cambiaba entre el principio y el final. Se notó porque la suite completa fallaba siempre y la suite de productos sola, a veces. La base de desarrollo nunca se tocó: todas las conexiones iban a `productos_upc_test`. **Corrección:** `auth-test-env` captura la URL original en `DEV_DATABASE_URL` antes de reemplazarla, rechaza el caso en que ya apunte a `_test`, y la prueba verifica `current_database()`.
+2. **Mensaje del commit de pruebas.** El commit `39b6626` dice "Unitarias (17) / Integración (29)"; el conteo correcto es 16 y 30. No se reescribió el historial.
+3. Para una prueba manual hubo que cargar el CSV en la base de pruebas con `DATABASE_URL=…_test npm run db:load`, porque estaba vacía tras la suite del importador.
+
+**Pendientes:**
+- Jest (Visual C++ Redistributable).
+- `npm audit` de typeorm 0.3.
+- Comando para restablecer contraseñas.
+- No hay límite de intentos de login.
+- Versión de Node activa en nvm.

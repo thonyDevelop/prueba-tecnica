@@ -2,7 +2,7 @@
 
 API REST hecha con **NestJS 11 + TypeORM 0.3 + PostgreSQL 16**.
 
-> Estado: **Etapa 1 (base técnica)**. Todavía no hay endpoints de negocio. El plan está en [`../ia/planes/03-plan-implementacion.md`](../ia/planes/03-plan-implementacion.md).
+> Estado: **Etapa 2 (modelo de datos y migración inicial)**. Todavía no hay endpoints de negocio. El plan está en [`../ia/planes/03-plan-implementacion.md`](../ia/planes/03-plan-implementacion.md).
 
 ## Requisitos
 
@@ -62,9 +62,34 @@ src/
 ├─ common/
 │  ├─ filters/                AllExceptionsFilter (formato único de error)
 │  └─ utils/                  iso-date (formato YYYY-MM-DDTHH:mm:ssZ)
-├─ auth/  users/  catalog/  products/  import/
-│                             módulos de negocio (vacíos; se implementan en las etapas 2 a 5)
+├─ catalog/                   category.entity, subcategory.entity
+├─ products/                  product.entity
+├─ users/                     user.entity, role
+├─ import/                    import-run, import-row, import-ledger (entidades)
+└─ auth/                      (vacío; Etapa 4)
 ```
+
+## Modelo de datos
+
+La migración inicial es `src/database/migrations/1795810141792-InitialSchema.ts`.
+
+```bash
+npm run db:migrate      # crea las 7 tablas
+npm run db:migrations   # debe mostrar [X] InitialSchema1795810141792
+npm run db:revert       # elimina las 7 tablas (down)
+```
+
+| Tabla | Propósito | Restricciones principales |
+|---|---|---|
+| `categories` | Categorías (código del CSV) | PK `code` |
+| `subcategories` | Subcategorías; cada una pertenece a una categoría | PK `code`; FK → `categories`; UNIQUE `(category_code, code)` |
+| `products` | Productos | PK `id` (serial); UNIQUE `upc_code`; CHECK `upc_code ~ '^[0-9]{12}$'`; **FK compuesta** `(category_code, subcategory_code)` → `subcategories` |
+| `users` | Usuarios con su rol | UNIQUE `username`; CHECK `role IN ('admin','manager')`; contraseña como hash bcrypt |
+| `import_runs` | Cada ejecución de la carga | PK `id` |
+| `import_rows` | Copia en crudo de todas las filas del CSV, con estado y motivos | UNIQUE `(file_sha256, line_number)`; CHECK de `status`; FK → `import_runs` |
+| `import_ledger` | UPC importados alguna vez (evita reinsertar productos editados o borrados) | PK `upc_code`; sin FK a `products` a propósito |
+
+Todas las FKs son `ON DELETE RESTRICT`. Si se cambia una entidad, se genera la migración correspondiente con `npm run db:migration:generate -- src/database/migrations/<Nombre>`. `synchronize` está siempre desactivado.
 
 ## Decisiones de la etapa 1
 

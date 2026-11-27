@@ -1,5 +1,9 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import type { AuthenticatedUser } from '../auth/jwt-payload';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
+import { CreateProductDto } from './dto/create-product.dto';
 import { ProductResponse, toProductResponse } from './product-response';
 import { ProductsService } from './products.service';
 
@@ -8,6 +12,7 @@ const PRODUCT_ID = new ParseIdPipe('Producto');
 /**
  * Endpoints de productos (§9). Todos exigen JWT (guard global):
  * - GET: `Authorization: Bearer`; roles admin y manager.
+ * - Mutaciones: campo `token` del body; solo admin (el manager recibe 403).
  */
 @Controller('products')
 export class ProductsController {
@@ -21,5 +26,14 @@ export class ProductsController {
   @Get(':id')
   async detail(@Param('id', PRODUCT_ID) id: number): Promise<ProductResponse> {
     return toProductResponse(await this.products.findOne(id));
+  }
+
+  @Roles('admin')
+  @Post()
+  async create(
+    @Body() dto: CreateProductDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ): Promise<ProductResponse> {
+    return toProductResponse(await this.products.create(dto, user));
   }
 }

@@ -24,7 +24,12 @@ import { UsersModule } from './users/users.module';
     // en las pruebas que levantan el AppModule.
     {
       provide: APP_PIPE,
-      useValue: new ValidationPipe({ whitelist: true, transform: true }),
+      // stopAtFirstError: un solo mensaje por campo (p. ej. "upcCode es obligatorio").
+      useValue: new ValidationPipe({
+        whitelist: true,
+        transform: true,
+        stopAtFirstError: true,
+      }),
     },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],

@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
+import { ImportService } from './import.service';
 
-/** Módulo reservado; se implementa en una etapa posterior del plan (ia/planes/03-plan-implementacion.md). */
-@Module({})
+@Module({
+  providers: [ImportService],
+  exports: [ImportService],
+})
 export class ImportModule {}

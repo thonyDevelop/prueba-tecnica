@@ -2,7 +2,7 @@
 
 API REST hecha con **NestJS 11 + TypeORM 0.3 + PostgreSQL 16**.
 
-> Estado: **Etapa 3 (carga inicial del CSV)**. Todavía no hay endpoints de productos ni autenticación. El plan está en [`../ia/planes/03-plan-implementacion.md`](../ia/planes/03-plan-implementacion.md).
+> Estado: **Etapa 4 (autenticación y autorización)**. Todavía no hay endpoints de productos ni de categorías (Etapa 5). El plan está en [`../ia/planes/03-plan-implementacion.md`](../ia/planes/03-plan-implementacion.md).
 
 ## Requisitos
 
@@ -29,6 +29,8 @@ docker compose up -d
 | `CORS_ORIGIN` | No | `*` | `*` o una lista de orígenes separados por comas |
 | `CSV_PATH` | No | `../data/productos.csv` | CSV de la carga inicial, relativo a `api/` |
 | `LOAD_ENDPOINT_ENABLED` | No | `false` | `true` habilita `POST /load` |
+| `JWT_SECRET` | Sí para la API (no para `db:load`) | — | Secreto HS256 del servidor. El header `X-Jwt-Secret` se ignora |
+| `JWT_EXPIRES_IN` | — | — | **Se ignora a propósito:** el enunciado exige que el token no expire |
 | `NODE_ENV` | No | `development` | `development`, `production` o `test` |
 
 Si falta una variable obligatoria o tiene un valor inválido, la API se niega a arrancar y dice qué variable está mal.
@@ -54,6 +56,8 @@ npm run db:migration:generate -- src/database/migrations/<Nombre>
 npm run db:load       # carga inicial del CSV (idempotente)
 npm run db:load -- <ruta.csv>   # carga desde otro archivo
 npm run test:import   # pruebas del importador (node:test; requiere PostgreSQL)
+npm run test:auth     # pruebas de autenticación y roles
+npm run test:node     # todas las pruebas node:test
                        # generar una migración a partir de las entidades
 ```
 
@@ -74,7 +78,9 @@ src/
 ├─ import/                    importador: csv-reader, csv-row.validator, import-planner,
 │                             import.service, import.controller (POST /load), entidades de trazabilidad
 ├─ cli/                       load.ts (npm run db:load)
-└─ auth/                      (vacío; Etapa 4)
+├─ auth/                      login, JWT, JwtAuthGuard y RolesGuard globales, token-extractor
+├─ common/decorators/         @Public(), @Roles(), @CurrentUser()
+└─ users/                     UsersService (solo lectura)
 ```
 
 ## Modelo de datos
@@ -133,3 +139,18 @@ Las reglas y la arquitectura están en [`../ia/planes/07-importador-csv.md`](../
 - `manager@prueba.local` / `Manager123!` (manager)
 
 **Pruebas:** Jest no corre en Windows si falta el Microsoft Visual C++ Redistributable x64. Las pruebas del importador usan el test runner nativo de Node (`npm run test:import`) y una base aparte, `productos_upc_test`, que se crea sola.
+
+## Autenticación
+
+```bash
+curl -G http://localhost:3000/auth/login   --data-urlencode "username=admin@prueba.local"   --data-urlencode "password=Admin123!"
+# {"accessToken":"eyJhbGciOiJIUzI1NiIs..."}
+```
+
+- **Token:** JWT HS256 `{ sub, username, role, iat }`, **sin expiración** (lo exige el enunciado).
+- **Dónde enviarlo:** en los GET, `Authorization: Bearer <token>`; en POST, PUT, PATCH y DELETE, campo `token` del body JSON.
+- **Errores:** 401 si falta el token o es inválido; 403 si el rol no tiene permiso (por ejemplo, un manager que intenta mutar).
+- **Rutas públicas:** solo `GET /auth/login` y `POST /load`. Todas las demás exigen token por defecto (guard global).
+- **El rol efectivo se lee de la base de datos en cada petición:** un token con un rol alterado o de un usuario que ya no existe responde 401.
+
+El detalle y los riesgos de seguridad documentados están en [`../ia/planes/08-autenticacion.md`](../ia/planes/08-autenticacion.md).

@@ -153,3 +153,41 @@ El detalle técnico está en [07-importador-csv.md](07-importador-csv.md).
 **Verificación:** typecheck, ESLint, Prettier y build sin errores. **43 de 43** pruebas pasan con Node 22.23.5 (26 unitarias y 17 de integración). `migration:generate --dryrun` responde "No changes".
 
 **Pendientes que siguen abiertos:** Jest (Visual C++ Redistributable), `npm audit` de typeorm 0.3, comando para restablecer contraseñas, `POST /load` como ruta pública en la Etapa 4, y la versión de Node activa en nvm.
+
+## Etapa 4: Autenticación y autorización
+
+El detalle técnico está en [08-autenticacion.md](08-autenticacion.md).
+
+**Dependencia nueva:** `@nestjs/jwt@11.0.2` (usa `jsonwebtoken`, JavaScript puro). Estaba prevista en el plan.
+
+**Decisiones de implementación:**
+
+| Decisión | Alternativa descartada | Motivo |
+|---|---|---|
+| Guard JWT y RolesGuard **globales** (APP_GUARD) con `@Public()` para las excepciones | Poner un guard en cada controlador | Toda ruta queda protegida por defecto; olvidar un decorador no deja una ruta abierta |
+| En cada petición se carga el usuario por `sub` y se exige que `username` y `role` coincidan con la base | Confiar solo en la firma | El backend es la autoridad. Como el token no expira, es la única forma de revocarlo |
+| `JWT_EXPIRES_IN` de `.env.example` (`1h`) se **ignora** | Respetarla | El PDF exige que el token no expire. `.env.example` es un archivo original y no se modifica |
+| La extracción del token es estricta según el método (Bearer en GET; `body.token` en POST/PUT/PATCH/DELETE) | Aceptar las dos ubicaciones siempre | Es lo que exige el contrato (D-S10) |
+| JWT_SECRET se exige al construir `JwtModule` y no en la validación general del entorno | Validarla en `env.validation.ts` | Así el CLI `db:load` (con `LoadCliModule`, sin `AuthModule`) funciona aunque falte el secreto. Verificado con `JWT_SECRET=` |
+| Aviso en el log si `JWT_SECRET` es el valor de ejemplo | Impedir el arranque | El valor de ejemplo es el que usará el evaluador |
+| Las rutas protegidas se prueban con un controlador sonda solo en `test/` | Crear un endpoint `/auth/me` | No agrega endpoints fuera del contrato ni adelanta el CRUD |
+| La prueba de integración fija el entorno de pruebas en `test/support/auth-test-env.ts`, que se importa antes que `AppModule` | `import()` dinámico | Con `module: nodenext`, el `import()` relativo no resolvía. `ConfigModule.forRoot` lee el entorno en el momento en que se importa el módulo |
+| `username` se compara de forma exacta (distingue mayúsculas) | Normalizarlo | El PDF no lo define; no se inventa una regla |
+
+**Verificación:**
+- **Manual, contra la base de desarrollo**, con sus usuarios existentes y sin modificarlos:
+  - login del admin y del manager: 200;
+  - contraseña incorrecta y usuario inexistente: 401 con su mensaje;
+  - sin `password`: 400;
+  - `X-Jwt-Secret: atacante` no tuvo efecto;
+  - el log no contiene contraseñas.
+- **`POST /load` desactivado:** 404, no 401, porque es público.
+- **`JWT_SECRET` vacía:** la API no arranca y da un mensaje claro; `db:load` funciona.
+- **Automática:** 80 de 80 pruebas pasan (43 del importador y 37 de autenticación). typecheck, ESLint, Prettier y build sin errores.
+
+**Pendientes:**
+- Jest (Visual C++ Redistributable).
+- `npm audit` de typeorm 0.3.
+- Comando para restablecer contraseñas.
+- No hay límite de intentos de login (fuera del alcance).
+- Qué versión de Node dejar activa en nvm (el proyecto usa 22.23.5).

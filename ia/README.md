@@ -35,5 +35,8 @@
 | `returning(['upc_code'])` en el código generado por la IA | **Corregida** | TypeORM omitía el `RETURNING` y el ledger quedaba vacío; se detectó revisando el resumen de la primera carga |
 | Ledger solo con los UPC insertados por la carga (diseño inicial de la IA) | **Corregida** a pedido mío | Un producto que ya existía, al borrarse, reaparecía en la siguiente recarga. Ahora se registran todos los UPC válidos procesados |
 | Dejar que la base de datos rechace los textos demasiado largos | **Corregida** a pedido mío | Un solo campo largo revertía la carga entera. Ahora se rechaza por fila con un motivo claro |
+| Hacer configurable la expiración del JWT con `JWT_EXPIRES_IN` (D-S5 original) | **Descartada** | El PDF exige que el token no expire y `.env.example` trae `1h`. La variable se ignora y el riesgo se mitiga validando usuario y rol contra la base de datos |
+| Guards globales con `@Public()` y el rol tomado de la base de datos en cada petición | **Aceptada** | Las rutas quedan protegidas por defecto y el backend es la autoridad de los permisos |
+| Probar los guards con un controlador sonda solo en `test/` | **Aceptada** | No agrega endpoints fuera del contrato ni adelanta el CRUD |
 
 _Esta tabla se irá completando durante la implementación._

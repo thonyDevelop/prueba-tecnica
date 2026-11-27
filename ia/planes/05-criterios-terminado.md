@@ -72,7 +72,7 @@ Cada criterio indica **cómo verificarlo**. Se usan `$ADMIN` y `$MANAGER` para l
 | G.2 | Commits incrementales | `git log --oneline` muestra más de 25 commits con formato convencional |
 | G.3 | `ia/` completa | Contiene `README.md`, `prompts/` y `planes/`, con la tabla de aceptado, modificado y descartado |
 | G.4 | README | Partiendo de un clon limpio, con solo los pasos del README quedan funcionando la base de datos, la API, la carga y el Front |
-| G.5 | `.env` incluido | Raíz, `api/.env` y `web/.env.local` están versionados |
+| G.5 | Variables de entorno | `.env` **no** está versionado (`git ls-files .env` sale vacío). `.env.example` está versionado y el README explica `cp .env.example .env` (D-S13 actualizado) |
 | G.6 | Supuestos y decisiones | El README lista cada desviación (D-S1, D-S2, D-S3, D-S4, D-U1) con su justificación |
 
 ## Extras (solo después de completar G y HU-01 a HU-04)

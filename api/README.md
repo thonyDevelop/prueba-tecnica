@@ -1,98 +1,80 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# API: Catálogo de Productos UPC
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API REST hecha con **NestJS 11 + TypeORM 0.3 + PostgreSQL 16**.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+> Estado: **Etapa 1 (base técnica)**. Todavía no hay endpoints de negocio. El plan está en [`../ia/planes/03-plan-implementacion.md`](../ia/planes/03-plan-implementacion.md).
 
-## Description
+## Requisitos
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- Node.js 22 LTS (mínimo 20.12, porque se usa `process.loadEnvFile`).
+- PostgreSQL levantado con el `docker-compose.yml` de la raíz.
 
-## Project setup
+## Configuración
+
+La API lee las variables de entorno de dos archivos. Si una variable aparece en los dos, gana el primero:
+
+1. `api/.env` (opcional, para configuración local de la API)
+2. `../.env` (el de la raíz)
 
 ```bash
-$ npm install
+# Desde la raíz del repositorio
+cp .env.example .env
+docker compose up -d
 ```
 
-## Compile and run the project
+| Variable | Obligatoria | Valor por defecto | Descripción |
+|---|---|---|---|
+| `DATABASE_URL` | Sí | — | `postgresql://usuario:clave@host:puerto/base` |
+| `PORT` | No | `3000` | Puerto HTTP |
+| `CORS_ORIGIN` | No | `*` | `*` o una lista de orígenes separados por comas |
+| `NODE_ENV` | No | `development` | `development`, `production` o `test` |
+
+Si falta una variable obligatoria o tiene un valor inválido, la API se niega a arrancar y dice qué variable está mal.
+
+## Scripts
 
 ```bash
-# development
-$ npm run start
+npm install            # instalar dependencias
 
-# watch mode
-$ npm run start:dev
+npm run start:dev      # desarrollo con recarga automática (http://localhost:3000)
+npm run build          # compilar a dist/
+npm run start:prod     # ejecutar el build
 
-# production mode
-$ npm run start:prod
+npm run typecheck      # comprobar tipos sin compilar
+npm run lint           # ESLint
+npm test               # Jest (aún no hay pruebas)
+
+npm run db:migrate     # aplicar las migraciones pendientes
+npm run db:revert      # revertir la última migración
+npm run db:migrations  # listar las migraciones y su estado
+npm run db:migration:generate -- src/database/migrations/<Nombre>
+                       # generar una migración a partir de las entidades
 ```
 
-## Run tests
+## Estructura
 
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+```
+src/
+├─ main.ts                    arranque, CORS y puerto
+├─ app.module.ts              ConfigModule, ValidationPipe y filtro de errores globales
+├─ config/                    validación de variables de entorno y rutas de los .env
+├─ database/                  TypeORM: módulo, opciones compartidas, DataSource para el CLI y migraciones/
+├─ common/
+│  ├─ filters/                AllExceptionsFilter (formato único de error)
+│  └─ utils/                  iso-date (formato YYYY-MM-DDTHH:mm:ssZ)
+├─ auth/  users/  catalog/  products/  import/
+│                             módulos de negocio (vacíos; se implementan en las etapas 2 a 5)
 ```
 
-## Deployment
+## Decisiones de la etapa 1
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+- **`synchronize: false`:** el esquema solo cambia mediante migraciones versionadas (DoD de HU-01).
+- **Una sola configuración de TypeORM** (`database/typeorm.config.ts`), que usan tanto Nest como el CLI de migraciones.
+- **Formato de error único:**
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+  ```json
+  { "statusCode": 404, "error": "Not Found", "message": "...", "errorId": "uuid", "path": "/ruta", "timestamp": "2026-01-15T14:30:00Z" }
+  ```
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+  No se devuelven stack traces ni SQL. El detalle queda en el log del servidor con el mismo `errorId` (decisión D-S4). Los logs registran la ruta **sin** la query string (D-S6).
+- **`ValidationPipe` global** con `whitelist` y `transform`.

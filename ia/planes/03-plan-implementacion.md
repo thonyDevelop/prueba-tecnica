@@ -11,7 +11,7 @@ prueba-tecnica/
 │                                       el contenido original se conserva como sección "Base de datos")
 ├─ docker-compose.yml                  (original, sin cambios)
 ├─ .env.example                        (original, sin cambios)
-├─ .env                                (copia de .env.example, requerida por §10)
+├─ .env                                (local, NO versionado: cp .env.example .env; ver D-S13)
 ├─ .gitignore
 ├─ data/productos.csv                  (original, sin cambios)
 ├─ ia/
@@ -19,7 +19,7 @@ prueba-tecnica/
 │  ├─ prompts/                         01-analisis-inicial.md, 02-decisiones-tecnicas.md, 03..NN por etapa
 │  └─ planes/                          01..05 (este conjunto)
 ├─ api/
-│  ├─ package.json, tsconfig*.json, nest-cli.json, .env
+│  ├─ package.json, tsconfig*.json, nest-cli.json   (lee ../.env)
 │  ├─ src/
 │  │  ├─ main.ts                       (CORS, ValidationPipe global, filtro global, puerto 3000)
 │  │  ├─ app.module.ts

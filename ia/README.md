@@ -14,7 +14,7 @@
    - [planes/03-plan-implementacion.md](planes/03-plan-implementacion.md): etapas, modelo de datos y estructura de carpetas.
    - [planes/04-secuencia-commits.md](planes/04-secuencia-commits.md)
    - [planes/05-criterios-terminado.md](planes/05-criterios-terminado.md): criterios verificables por historia de usuario.
-3. **Implementación.** Pendiente de autorización. Se agregará un prompt por etapa en `prompts/`.
+3. **Implementación por etapas.** Hay un prompt por etapa en `prompts/` (03: repositorio, 04: base del backend…). Lo que se decidió durante la ejecución y los cambios respecto al plan están en [planes/06-bitacora-implementacion.md](planes/06-bitacora-implementacion.md).
 
 ## Qué acepté, modifiqué y descarté
 
@@ -27,5 +27,7 @@
 | Que una recarga no pise las ediciones del CRUD | **Aceptada** (`ON CONFLICT DO NOTHING` + registro de UPC importados) | El CRUD es la operación diaria; el CSV es la carga inicial |
 | Carga mediante CLI y `POST /load` opcional y controlado | **Aceptada** | Más seguro y reproducible |
 | TypeORM | **Aceptada** | Idiomático en NestJS y con migraciones nativas |
+| Versionar `.env` porque lo exige el PDF (§10) | **Descartada** después de aceptarla | Decidí no subir archivos `.env` al repositorio; queda `.env.example` |
+| Implementar `GET /health` en la Etapa 1 | **Descartada** | En el plan pertenece al extra HU-E2 |
 
 _Esta tabla se irá completando durante la implementación._

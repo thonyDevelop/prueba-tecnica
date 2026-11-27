@@ -21,7 +21,7 @@ Columna **Tipo**:
 | D-S10 | Token en el body (campo `token`) para crear, editar y eliminar; Bearer para los GET (§7, HU-02 #9) | Se cumple. El guard lee `Authorization: Bearer` en los GET y `body.token` en POST, PUT, PATCH y DELETE. `token` se quita del DTO antes de llegar al servicio | Cumple | Respeta el contrato |
 | D-S11 | Campos de auditoría enviados por el Front (HU-02 #7) | Se aceptan `dateAdded`, `addedBy`, `updatedDate` y `modifiedBy` del body y se validan (ISO UTC estricto, texto no vacío). Si faltan, el servidor pone la hora actual y el `username` del token | Cumple + Interpreta | Respeta el contrato; el riesgo de falsificación se documenta |
 | D-S12 | `POST /load` sin token (HU-01, notas; §9) | Endpoint **deshabilitado por defecto**. Solo se activa con `LOAD_ENDPOINT_ENABLED=true`. El mecanismo principal es el CLI | Interpreta | El PDF lo vuelve opcional ("solo si la implementas como endpoint") |
-| D-S13 | Incluir `.env` en el repo (§10) | Se incluyen `.env` (raíz y api) y `web/.env.local`, con valores de prueba | Cumple | Requisito explícito; se aclara que son valores solo para la evaluación |
+| D-S13 | Incluir `.env` en el repo (§10) | **Actualizado (Etapa 0, por decisión del usuario):** `.env` **no** se versiona; `.gitignore` lo excluye y `.env.example` es la referencia. El README indicará `cp .env.example .env`. La API lee el `.env` de la raíz, así que basta un solo archivo | Desvía | Evita la costumbre de subir secretos al repositorio; el coste para el evaluador es un solo comando |
 
 ## Endpoints
 

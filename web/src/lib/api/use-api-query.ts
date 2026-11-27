@@ -22,6 +22,8 @@ export type AuthenticatedFetcher<T> = (
 export function useApiQuery<T>(fetcher: AuthenticatedFetcher<T>): {
   state: QueryState<T>;
   retry: () => void;
+  /** Actualiza los datos ya cargados (p. ej. quitar un producto eliminado). */
+  setData: (update: (data: T) => T) => void;
 } {
   const { token } = useAuthenticatedSession();
   const [attempt, setAttempt] = useState(0);
@@ -45,5 +47,13 @@ export function useApiQuery<T>(fetcher: AuthenticatedFetcher<T>): {
     setAttempt((n) => n + 1);
   }, []);
 
-  return { state, retry };
+  const setData = useCallback((update: (data: T) => T) => {
+    setState((current) =>
+      current.status === 'success'
+        ? { status: 'success', data: update(current.data) }
+        : current,
+    );
+  }, []);
+
+  return { state, retry, setData };
 }

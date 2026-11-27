@@ -20,3 +20,21 @@ export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Administrador',
   manager: 'Manager',
 };
+
+export interface ProductActions {
+  view: boolean;
+  create: boolean;
+  edit: boolean;
+  delete: boolean;
+}
+
+/** Acciones sobre productos que la interfaz ofrece a cada rol (§7, HU-04 #3). */
+export function productActions(role: Role): ProductActions {
+  const write = can(role, 'products:write');
+  return {
+    view: can(role, 'products:read'),
+    create: write,
+    edit: write,
+    delete: write,
+  };
+}

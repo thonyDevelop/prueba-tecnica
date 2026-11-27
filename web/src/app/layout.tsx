@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { SessionProvider } from '@/lib/auth/session-context';
 
 export const metadata: Metadata = {
   title: 'Catálogo UPC',
@@ -8,7 +9,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<'/'>) {
   return (
     <html lang="es">
-      <body>{children}</body>
+      <body>
+        <SessionProvider>{children}</SessionProvider>
+      </body>
     </html>
   );
 }

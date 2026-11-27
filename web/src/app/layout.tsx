@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { SessionProvider } from '@/lib/auth/session-context';
+import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Catálogo UPC',

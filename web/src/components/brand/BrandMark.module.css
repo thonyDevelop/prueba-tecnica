@@ -1,0 +1,47 @@
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.symbol {
+  flex: none;
+}
+
+.name {
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.name strong {
+  font-weight: 750;
+}
+
+.dark .tile {
+  fill: var(--color-brand-900);
+}
+
+.dark .bar {
+  fill: #fff;
+}
+
+.dark .name {
+  color: var(--color-text);
+}
+
+.light .tile {
+  fill: rgb(255 255 255 / 12%);
+}
+
+.light .bar {
+  fill: #fff;
+}
+
+.light .name {
+  color: #fff;
+}
+
+.accentBar {
+  fill: var(--color-accent);
+}

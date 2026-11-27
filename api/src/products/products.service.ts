@@ -9,7 +9,8 @@ import { Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../auth/jwt-payload';
 import { CatalogService } from '../catalog/catalog.service';
 import type { CreateProductDto } from './dto/create-product.dto';
-import { auditForCreate } from './product-audit';
+import type { PatchProductDto } from './dto/patch-product.dto';
+import { auditForCreate, auditForUpdate } from './product-audit';
 import { Product } from './product.entity';
 
 @Injectable()
@@ -53,6 +54,45 @@ export class ProductsService {
     // Un solo INSERT. Si dos peticiones compiten por el mismo UPC, la restricción
     // UNIQUE lo impide y el filtro global responde 409.
     return this.products.save(product);
+  }
+
+  /**
+   * PUT (`mode = replace`) o PATCH (`mode = merge`) de /products/:id; solo admin.
+   *
+   * - PUT reemplaza todos los campos editables: una descripción ausente queda NULL.
+   * - PATCH solo cambia los campos presentes en el body.
+   * Las reglas de clasificación y de UPC único se aplican sobre el resultado
+   * final. Es un solo UPDATE, así que no hace falta una transacción explícita.
+   */
+  async update(
+    id: number,
+    dto: CreateProductDto | PatchProductDto,
+    user: AuthenticatedUser,
+    mode: 'replace' | 'merge',
+  ): Promise<Product> {
+    const existing = await this.findOne(id);
+
+    const upcCode = dto.upcCode ?? existing.upcCode;
+    const categoryCode = dto.categoryCode ?? existing.categoryCode;
+    const subCategoryCode = dto.subCategoryCode ?? existing.subCategoryCode;
+    const upcDescription =
+      mode === 'replace' || dto.upcDescription !== undefined
+        ? (dto.upcDescription ?? null)
+        : existing.upcDescription;
+
+    await this.assertClassification(categoryCode, subCategoryCode);
+    if (upcCode !== existing.upcCode) {
+      await this.assertUpcAvailable(upcCode, id);
+    }
+
+    Object.assign(existing, {
+      upcCode,
+      upcDescription,
+      categoryCode,
+      subCategoryCode,
+      ...auditForUpdate(dto, existing, user),
+    });
+    return this.products.save(existing);
   }
 
   /**

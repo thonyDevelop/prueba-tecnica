@@ -46,5 +46,9 @@
 | Mostrar las credenciales de prueba en la pantalla de login | **Descartada** | Quedan en el README; exponerlas en la interfaz es una mala práctica |
 | Pruebas del Front con `node:test` y type stripping | **Aceptada** | Mismo criterio que en la API: sin Jest ni dependencias nuevas |
 | Script de verificación en navegador que contaba los preflight `OPTIONS` | **Corregido** | Daba un falso fallo de "GET sin Authorization"; se filtró por método |
+| Editar con `PATCH` enviando solo lo cambiado | **Descartada** | El formulario tiene todos los campos; `PUT` valida igual que el alta y la API acepta reenviar `dateAdded`/`addedBy` sin cambios |
+| Eliminar con `DELETE /products/:id` (más REST) | **Descartada** | El PDF exige `GET /products/:id/delete`; se llama con `fetch` tras confirmar |
+| `datetime-local` para las fechas de auditoría | **Descartada** | Trabaja en hora local y sin `Z`; el PDF exige UTC ISO exacto |
+| Probar el 401 al eliminar cambiando el token en localStorage desde la misma pestaña | **Corregida** | No avisa a la app y la eliminación salió con el token válido (borró un producto de prueba en la base de pruebas). Se reemplazó por una respuesta simulada con CDP |
 
 _Esta tabla se irá completando durante la implementación._

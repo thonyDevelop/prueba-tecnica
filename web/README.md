@@ -20,6 +20,18 @@ Producción: `npm run build && npm run start` (también en el puerto 3001).
 
 Credenciales de prueba: `admin@prueba.local` / `Admin123!` (administrador) y `manager@prueba.local` / `Manager123!` (solo consulta).
 
+## Pantallas
+
+| Ruta                  | admin                               | manager              |
+| --------------------- | ----------------------------------- | -------------------- |
+| `/login`              | Inicio de sesión                    | Inicio de sesión     |
+| `/products`           | Tabla, ver, editar, eliminar, nuevo | Tabla y ver          |
+| `/products/[id]`      | Detalle, editar, eliminar           | Detalle              |
+| `/products/new`       | Formulario de alta                  | "No tienes permisos" |
+| `/products/[id]/edit` | Formulario de edición               | "No tienes permisos" |
+
+La interfaz oculta lo que el rol no puede hacer, pero quien decide es la API (401/403). Eliminar usa `GET /products/:id/delete`, como exige el PDF, después de un diálogo de confirmación.
+
 ## Variables de entorno
 
 | Variable              | Valor por defecto       | Uso                   |
@@ -39,6 +51,20 @@ Es la **única** variable. Todo lo que empieza con `NEXT_PUBLIC_` termina en el 
 | `npm run format` / `format:check` | Prettier (misma configuración que `api/`)                  |
 | `npm test`                        | Pruebas unitarias con `node:test` (`test/*.test.ts`)       |
 
+## Probar sin tocar los datos de desarrollo
+
+Crear, editar y eliminar escriben en la base a la que apunte la API. Para probar sin modificar `productos_upc`, levanta una segunda API sobre la base de pruebas (la que usan las pruebas de `api/`) y compila el Front contra ella:
+
+```bash
+# api/ (la base productos_upc_test debe tener la carga: DATABASE_URL=…_test npm run db:load)
+PORT=3100 DATABASE_URL=postgresql://prueba:prueba123@localhost:5432/productos_upc_test npm run start:prod
+
+# web/
+NEXT_PUBLIC_API_URL=http://localhost:3100 npm run build && npm run start
+```
+
+Después, vuelve a compilar sin la variable para apuntar otra vez a `http://localhost:3000`.
+
 ## Estructura
 
 ```
@@ -46,23 +72,25 @@ src/
 ├─ app/                        rutas (App Router)
 │  ├─ layout.tsx               raíz: estilos globales y SessionProvider
 │  ├─ page.tsx                 "/" → /products o /login según la sesión
-│  ├─ login/                   pantalla de inicio de sesión
+│  ├─ login/                   inicio de sesión
 │  ├─ (app)/                   vistas autenticadas (el grupo no aparece en la URL)
 │  │  ├─ layout.tsx            RequireAuth + AppShell
-│  │  └─ products/             módulo de productos; new/ solo para admin
+│  │  └─ products/             listado, [id] (detalle), [id]/edit y new (solo admin)
 │  └─ not-found.tsx
 ├─ components/
-│  ├─ ui/                      Button, TextField, Alert, Badge, Spinner, Icon
-│  ├─ feedback/                EmptyState, FullPageLoader
+│  ├─ ui/                      Button, TextField, SelectField, TextAreaField, Alert, Badge, Spinner, Icon
+│  ├─ feedback/                EmptyState, FullPageLoader, ConfirmDialog
 │  ├─ layout/                  AppShell, PageHeader, navigation.ts
 │  ├─ auth/                    LoginForm, RequireAuth, RequirePermission
 │  ├─ brand/                   BrandMark
-│  └─ products/                ProductsOverview y su carga de datos
+│  └─ products/                ProductsList, ProductTable, ProductDetail, ProductForm, eliminación
 ├─ lib/
 │  ├─ config.ts                NEXT_PUBLIC_API_URL
 │  ├─ api/                     cliente HTTP, transporte del token, errores, useApiQuery
-│  └─ auth/                    sesión (contexto + localStorage), claims, permisos, redirección
+│  ├─ auth/                    sesión (contexto + localStorage), claims, permisos, redirección
+│  ├─ products/                validación, formulario, reducers y estados (módulos puros)
+│  └─ flash.ts                 mensaje de confirmación entre pantallas
 ├─ services/                   una función por endpoint de la API
 └─ types/api.ts                contratos de la API
-test/                          pruebas de los módulos puros
+test/                          pruebas unitarias de los módulos puros (87)
 ```

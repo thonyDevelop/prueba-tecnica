@@ -271,3 +271,36 @@ El detalle técnico está en [10-frontend.md](10-frontend.md).
 - Etapa 7: tabla, detalle, formulario (validaciones, pre-chequeo de UPC, selects dependientes, auditoría, token en el body) y eliminación.
 - README raíz (Etapa 8): pasos del Front.
 - Los de etapas anteriores siguen abiertos (Jest, `npm audit` de typeorm 0.3, restablecer contraseñas, límite de intentos de login, versión de Node en nvm).
+
+## Etapa 7: CRUD de productos en el Front
+
+El detalle técnico está en [11-frontend-crud.md](11-frontend-crud.md); el estado por historia, en [05-criterios-terminado.md](05-criterios-terminado.md#estado-tras-la-etapa-7).
+
+**Revisión inicial:** `git status` limpio sobre `66443be`. Se releyeron los DTOs, `product-audit.ts`, el servicio y los mensajes reales de la API (`"upcCode es obligatorio"`, `"El UPC … ya existe"`, `"La subcategoría … no pertenece …"`, `"No tiene permisos para realizar esta operación"`, `"Producto N no existe"`, el formato de fecha). **No se encontró ningún defecto en `api/`;** no se modificó.
+
+**Sin dependencias nuevas.**
+
+**Decisiones:** D-F9 a D-F15 en la matriz.
+
+**Verificación (Node 22.23.5, comprobado con `node -v` en `api/` y `web/`):**
+- `npm ci`, typecheck, ESLint (0 avisos), Prettier, **87/87** pruebas unitarias (53 nuevas) y build de producción.
+- **57/57** comprobaciones en navegador sobre el build de producción y una API real conectada a `productos_upc_test` (puerto 3100). Antes de escribir se confirmó la base en `pg_stat_activity`.
+- **Base de desarrollo intacta:** 109 productos y el mismo `md5` de todas las filas antes y después (`eb4150639ee0624da18fbcce598673a4`). La base de pruebas volvió a 109.
+- Cada commit de código se verificó por separado (typecheck y lint con solo lo preparado, apartando el resto con `git stash --keep-index`).
+
+**Problemas encontrados:**
+1. **Node volvió a cambiar a 26.13.1** en la shell, por el cambio externo de nvm. Todos los comandos de la etapa se ejecutaron con Node 22.23.5 al frente del `PATH`, comprobándolo con `node -v`.
+2. **Servidores huérfanos.** En Windows, `TaskStop` detiene la shell pero no el proceso hijo de `npm`/`npx`, así que el `next start` de la Etapa 6 (3001) y el de una prueba (3002) quedaron vivos, igual que la API de la Etapa 6 (3000, Node 26). La sesión no tiene permiso para detenerlos. Se siguió usando otro puerto y los servidores siguientes se lanzaron con `exec`, que sí se detienen. Quedan registrados en el informe de la etapa.
+3. **Errores de mi script de prueba, no de la aplicación:**
+   - esperaba "filas > 0" y lo cumplían las filas de relleno de la carga;
+   - buscaba "Auditoría (UTC)" con `innerText`, que devuelve el texto en mayúsculas por CSS;
+   - contaba los preflight `OPTIONS` de CORS como eliminaciones.
+4. **Prueba de 401 mal diseñada.** Cambiar el token en localStorage desde la misma pestaña no notifica a la app, así que la "eliminación con token inválido" usó el token válido y **borró un producto de prueba en `productos_upc_test`** (`000000000555`, creado por el propio script). Se rehízo: el 403 y el 401 se prueban simulando la respuesta de la API con CDP. La base de desarrollo no se vio afectada.
+5. El detalle dejaba una tercera columna vacía en escritorio; se fijó a dos columnas.
+
+**Pendientes y limitaciones:** L1 a L6 en 11-frontend-crud.md, y además:
+- criterio 2.14 parcial (no se forzó un 5xx real);
+- README raíz (Etapa 8);
+- `/health` (extra);
+- Jest (se usa `node:test`);
+- procesos huérfanos en los puertos 3000, 3001 y 3002.

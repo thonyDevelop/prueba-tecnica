@@ -96,3 +96,16 @@ El detalle está en [10-frontend.md](10-frontend.md).
 | D-F7 | `/products` muestra un resumen real (conteos y clasificación) y reserva el espacio de la tabla; `/products/new` es solo una ruta restringida | Datos simulados o adelantar la tabla | La etapa pide la estructura sin el CRUD y prohíbe datos simulados |
 | D-F8 | Pruebas con `node:test` y *type stripping* de Node 22.18+ sobre los módulos puros; `"type": "module"` en `web/package.json` | Jest/Vitest + Testing Library | Sin dependencias nuevas, igual que en la API. El comportamiento de los componentes se verificó con un recorrido en navegador |
 
+## Front: CRUD de productos (Etapa 7)
+
+El detalle está en [11-frontend-crud.md](11-frontend-crud.md).
+
+| ID | Decisión | Alternativa descartada | Justificación |
+|---|---|---|---|
+| D-F9 | La eliminación usa **solo** `GET /products/:id/delete` con Bearer, después de confirmar | `DELETE /products/:id` con `body.token` | Es el endpoint que exige el PDF (§9); `DELETE` sigue en la API como alternativa REST (D-E1) |
+| D-F10 | La edición usa `PUT` con el producto completo; `dateAdded` y `addedBy` se reenvían con el valor guardado y se muestran de solo lectura | `PATCH` con solo lo cambiado | El formulario siempre tiene todos los campos; PUT aplica las mismas validaciones que el alta y la API acepta reenviar los valores inmutables |
+| D-F11 | `addedBy`/`modifiedBy` visibles pero de solo lectura (usuario de la sesión); fechas editables con botón "Ahora" | Usuarios editables | La API rechaza (400) otro usuario (D-S11); las fechas sí se aceptan del formulario (HU-02 #7) |
+| D-F12 | Fechas en texto `YYYY-MM-DDTHH:mm:ssZ` en el formulario y sin convertir en la tabla | `<input type="datetime-local">` y fechas en hora local | El PDF exige UTC ISO exacto; `datetime-local` trabaja en hora local y sin `Z` |
+| D-F13 | Confirmación entre pantallas con un mensaje en memoria (`lib/flash.ts`) | Parámetro en la URL o `sessionStorage` | No se guarda nada más en el navegador y el texto no viene de la URL |
+| D-F14 | Validación, formulario, eliminación y estados del listado como funciones puras y reducers | Lógica dentro de los componentes | Se prueban con `node:test` sin dependencias (selects dependientes, envíos duplicados, estados) |
+| D-F15 | Envío y eliminación únicos con tres barreras: reducer, referencia síncrona y controles deshabilitados | Solo deshabilitar el botón | Dos clics en el mismo ciclo de render llegan antes de que el botón se deshabilite |

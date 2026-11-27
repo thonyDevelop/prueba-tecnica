@@ -82,3 +82,44 @@ Cada criterio indica **cómo verificarlo**. Se usan `$ADMIN` y `$MANAGER` para l
 | E1 | Tests con Jest | `npm test` en `api/` pasa y cubre obligatorios, UPC único, login (los 3 casos) y 403 del manager |
 | E2 | Salud | `GET /health` responde `{status:"ok", info:{database:{status:"up"}}}`; con la base de datos detenida responde 503. `docker compose ps` muestra la API `healthy` |
 | E3 | Select dependiente | Al cambiar la categoría se recargan las subcategorías y se limpia la selección anterior |
+
+## Estado tras la Etapa 7
+
+Estado real de cada criterio y dónde se verificó. **Cumple** = verificado con una prueba ejecutada; **Parcial** = cumple con una limitación documentada; **Pendiente** = corresponde a una etapa posterior.
+
+| Criterio | Estado | Evidencia |
+|---|---|---|
+| 1.1 a 1.14 (HU-01) | Cumple | Etapa 3: pruebas del importador (`npm run test:import`) y verificación manual de la carga. No se volvieron a ejecutar en la Etapa 7 (sin cambios en `api/`) |
+| 2.1 Listado completo | Cumple | Navegador: 109 filas con las columnas del PDF y fechas `YYYY-MM-DDTHH:mm:ssZ` |
+| 2.2 Detalle | Cumple | API: Etapa 5. Front: navegador (`/products/1`) |
+| 2.3 404 claro | Cumple | API: Etapa 5 (todas las rutas). Front: navegador (`/products/999999` → "Producto 999999 no existe"; eliminar un producto ya borrado → "ya no existía") |
+| 2.4 Obligatorios (API) | Cumple | Etapa 5 (`test:products`) |
+| 2.5 Obligatorios (Front) | Cumple | Navegador: formulario vacío → mensaje en cada campo y 0 POST. Unitarias |
+| 2.6 UPC inválido | Cumple | API: Etapa 5. Front: unitarias (`12345`, `32871O122691`, dígitos no ASCII) y navegador |
+| 2.7 UPC duplicado (API) | Cumple | Etapa 5. Navegador: 409 real mostrado junto al UPC |
+| 2.8 UPC duplicado (Front) | Cumple | Navegador: aviso antes de enviar con el listado de `GET /products`, sin POST |
+| 2.9 Pertenencia | Cumple | API: Etapa 5. Front: los selects solo ofrecen las subcategorías de la categoría (navegador) y la validación lo comprueba (unitarias) |
+| 2.10 Auditoría enviada | Cumple | Navegador: el body del POST y del PUT lleva las cuatro columnas tal como se ven. Los usuarios son los de la sesión (D-S11) |
+| 2.11 Confirmación tras guardar | Cumple | Navegador: mensaje y listado actualizado (110) |
+| 2.12 Confirmación al eliminar | Cumple | Navegador: diálogo; cancelar → 0 peticiones; confirmar → desaparece |
+| 2.13 Token en el body | Cumple | Navegador: POST y PUT con `token` en el body. La eliminación usa `GET /products/:id/delete` con Bearer (§9, D-E1); `DELETE` con `body.token` existe en la API pero el Front no lo usa |
+| 2.14 Errores inesperados | Parcial | API: formato con `errorId` (Etapa 1/5). Front: muestra el `errorId` en los 5xx (unitarias). No se forzó un 5xx real deteniendo la base de datos |
+| 3.1 a 3.5 | Cumple | Etapas 4 y 6 |
+| 3.6 Sesión persistente | Cumple | Etapa 6 (navegador) |
+| 3.7 Secreto fuera del Front | Cumple | Etapas 6 y 7: 0 coincidencias en `web/.next/static` |
+| 3.8 Logout | Cumple | Etapa 6 (navegador) |
+| 3.9 CORS | Cumple | El Front en otro puerto consume la API (Etapas 6 y 7) |
+| 4.1 Listado como manager | Cumple | Navegador |
+| 4.2 Detalle como manager | Cumple | Navegador |
+| 4.3 Sin acciones de escritura | Cumple | Navegador: sin Nuevo, Editar ni Eliminar; `/products/new` y `/products/1/edit` → "No tienes permisos" |
+| 4.4 403 en la API | Cumple | Etapa 5 (todas las mutaciones). Etapa 7: `GET /products/1/delete` con token de manager → 403 |
+| 4.5 Mismos endpoints | Cumple | El Front usa los mismos servicios para ambos roles |
+| G.1 Repositorio público | Pendiente | Push en la etapa de cierre |
+| G.2 Commits incrementales | Cumple | `git log` |
+| G.3 `ia/` completa | Cumple | Se actualiza en cada etapa |
+| G.4 README | Pendiente | Etapa 8 (README raíz); `web/README.md` ya está |
+| G.5 `.env` fuera de Git | Cumple | `git ls-files` solo lista `.env.example` y `web/.env.example` |
+| G.6 Supuestos y decisiones | Pendiente | Etapa 8 |
+| E1 Jest | Parcial | Las pruebas existen con `node:test` (API 126, Front 87). Jest no corre en este equipo (bitácora, Etapa 3) |
+| E2 `/health` | Pendiente | Etapa 9 |
+| E3 Select dependiente | Cumple | Navegador y unitarias: al cambiar la categoría se recargan las subcategorías y se limpia la selección |

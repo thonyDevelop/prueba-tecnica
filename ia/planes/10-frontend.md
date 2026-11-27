@@ -2,6 +2,8 @@
 
 Las decisiones de referencia están en [02-matriz-decisiones.md](02-matriz-decisiones.md): D-S1, D-S2, D-S9, D-S10, D-A1, D-A4 y las nuevas D-F1 a D-F8. El contrato de la API está en [08-autenticacion.md](08-autenticacion.md) y [09-api-productos.md](09-api-productos.md).
 
+> **Etapa 7:** el resumen provisional de `/products` y la ruta vacía `/products/new` de esta etapa se reemplazaron por el listado, el detalle y los formularios. Ver [11-frontend-crud.md](11-frontend-crud.md).
+
 ## Alcance de la etapa
 
 | Incluido | Fuera (Etapa 7) |

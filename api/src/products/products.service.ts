@@ -96,6 +96,18 @@ export class ProductsService {
   }
 
   /**
+   * Elimina el producto; solo admin. Si su UPC vino del CSV, sigue en
+   * import_ledger, así que una recarga no lo vuelve a crear (D-I11).
+   * 404 si no existe, también si otra petición lo borró en paralelo.
+   */
+  async remove(id: number): Promise<void> {
+    const result = await this.products.delete({ id });
+    if (!result.affected) {
+      throw new NotFoundException(`Producto ${id} no existe`);
+    }
+  }
+
+  /**
    * La categoría y la subcategoría deben existir, y la subcategoría debe
    * pertenecer a esa categoría (§6). La FK compuesta lo garantiza igual en la
    * base de datos; esta comprobación existe para dar un mensaje claro (400).

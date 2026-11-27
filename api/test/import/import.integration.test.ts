@@ -9,29 +9,23 @@
  */
 import { compare } from 'bcryptjs';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DataSource } from 'typeorm';
-import { ENV_FILE_PATHS } from '../../src/config/env-files';
-import { buildDataSourceOptions } from '../../src/database/typeorm.config';
 import { FIELD_LIMITS } from '../../src/import/csv-row.validator';
 import { ImportFailedError } from '../../src/import/import.errors';
 import { ImportService } from '../../src/import/import.service';
+import {
+  ALL_TABLES as TABLES,
+  openTestDatabase,
+  truncateAll,
+} from '../support/test-database';
 
 const CSV_PATH = resolve(__dirname, '../../../data/productos.csv');
 const HEADER =
   'Id,UpcDescription,UpcCode,CategoryCode,SubCategoryCode,DateAdded,UpdatedDate,AddedBy,ModifiedBy';
-const TABLES = [
-  'import_rows',
-  'import_runs',
-  'import_ledger',
-  'products',
-  'subcategories',
-  'categories',
-  'users',
-];
 const EMPTY = Object.fromEntries(TABLES.map((t) => [t, 0]));
 
 let dataSource: DataSource;
@@ -40,24 +34,6 @@ const tmp = mkdtempSync(join(tmpdir(), 'upc-import-test-'));
 
 function q<T>(sql: string, params?: unknown[]): Promise<T[]> {
   return dataSource.query<T[]>(sql, params);
-}
-
-function testDatabaseUrls(): {
-  adminUrl: string;
-  testUrl: string;
-  name: string;
-} {
-  for (const file of ENV_FILE_PATHS.map((p) => resolve(process.cwd(), p))) {
-    if (existsSync(file)) process.loadEnvFile(file);
-  }
-  const base = process.env.DATABASE_URL;
-  if (!base) {
-    throw new Error('DATABASE_URL no está definida (cp .env.example .env)');
-  }
-  const url = new URL(base);
-  const name = `${url.pathname.slice(1)}_test`;
-  url.pathname = `/${name}`;
-  return { adminUrl: base, testUrl: url.toString(), name };
 }
 
 async function counts(): Promise<Record<string, number>> {
@@ -78,19 +54,7 @@ function writeCsv(name: string, lines: string[]): string {
 }
 
 before(async () => {
-  const { adminUrl, testUrl, name } = testDatabaseUrls();
-  const admin = new DataSource({ type: 'postgres', url: adminUrl });
-  await admin.initialize();
-  const exists = await admin.query<unknown[]>(
-    'SELECT 1 FROM pg_database WHERE datname = $1',
-    [name],
-  );
-  if (exists.length === 0) await admin.query(`CREATE DATABASE "${name}"`);
-  await admin.destroy();
-
-  dataSource = new DataSource(buildDataSourceOptions(testUrl));
-  await dataSource.initialize();
-  await dataSource.runMigrations();
+  ({ dataSource } = await openTestDatabase());
   service = new ImportService(dataSource);
 });
 
@@ -99,9 +63,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await dataSource.query(
-    `TRUNCATE ${TABLES.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY CASCADE`,
-  );
+  await truncateAll(dataSource);
 });
 
 describe('Carga inicial de data/productos.csv', () => {

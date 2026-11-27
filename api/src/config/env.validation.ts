@@ -33,6 +33,18 @@ export class EnvironmentVariables {
   @IsString()
   @IsNotEmpty()
   CORS_ORIGIN: string = '*';
+
+  /** CSV de la carga inicial, relativo al directorio desde el que se ejecuta la API (api/). */
+  @IsString()
+  @IsNotEmpty()
+  CSV_PATH: string = '../data/productos.csv';
+
+  /**
+   * Habilita POST /load (decisión D-S12). Está desactivado por defecto; el
+   * mecanismo principal de carga es `npm run db:load`.
+   */
+  @IsIn(['true', 'false'])
+  LOAD_ENDPOINT_ENABLED: string = 'false';
 }
 
 export function validateEnv(

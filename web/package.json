@@ -29,5 +29,6 @@
   "engines": {
     "node": ">=22.18"
   },
-  "description": "Front del catálogo de productos UPC (Next.js App Router + React + TypeScript)"
+  "description": "Front del catálogo de productos UPC (Next.js App Router + React + TypeScript)",
+  "type": "module"
 }

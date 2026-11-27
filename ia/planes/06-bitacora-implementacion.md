@@ -98,3 +98,38 @@ Registro de lo que se hizo en cada etapa, de las decisiones tomadas durante la e
 - La API arranca con las entidades cargadas.
 
 **Pendiente (sin cambios desde la Etapa 1):** Jest necesita el Visual C++ Redistributable; `npm audit` reporta 3 vulnerabilidades moderadas en las dependencias de `typeorm@0.3`.
+
+## Etapa 3: Importador CSV y datos iniciales
+
+El detalle técnico está en [07-importador-csv.md](07-importador-csv.md).
+
+**Dependencias nuevas:**
+- `csv-parse@5.6`: el parser CSV previsto en D-I2.
+- `bcryptjs@3.0`: implementa bcrypt en JavaScript puro y genera hashes `$2b$` compatibles con el paquete `bcrypt` nativo. Se eligió en lugar de `bcrypt` porque ese paquete trae un binario nativo que, igual que Jest 30, depende del Visual C++ Redistributable que falta en esta máquina. El algoritmo (D-S3) no cambia.
+
+**Decisiones de implementación:**
+
+| Decisión | Alternativa descartada | Motivo |
+|---|---|---|
+| `csv-parse` con `relax_column_count: true` y la cantidad de columnas validada por fila | `relax_column_count: false`, como se planteaba en D-I2 | Con `false`, una sola fila mal formada (la 118) abortaría el archivo entero y se perderían las otras 119. Con `true`, la fila igual se rechaza con `INVALID_COLUMN_COUNT` y queda registrada. El resultado es el que buscaba D-I2 |
+| Lector, validador y planificador como funciones puras; la base de datos solo en `ImportService` | Todo dentro del servicio | Permite probar las reglas sin base de datos y deja una arquitectura más fácil de defender |
+| Toda la carga en una sola transacción, con `pg_advisory_xact_lock` | Varias transacciones | Una carga fallida no deja nada a medias, y dos cargas simultáneas no compiten |
+| La ejecución fallida se registra en una transacción aparte (`finished_at` NULL, `summary.status = 'failed'`) | No registrarla | Trazabilidad sin datos de negocio inconsistentes. Si el archivo no existe, no hay SHA-256 y no se registra |
+| `import_ledger` registra solo los UPC que **la carga insertó** | Registrar también los UPC que se omitieron porque ya existían por el CRUD | Si el CRUD borra un producto que él mismo creó, una recarga podría volver a crearlo desde el CSV. Es un caso límite y queda como decisión pendiente |
+| `alreadyProcessed` = ya existe una ejecución **terminada** con el mismo SHA-256 | Bloquear la recarga | El prompt pide distinguir las recargas, no impedirlas. La recarga es inocua |
+| `POST /load` implementado, desactivado por defecto (`LOAD_ENDPOINT_ENABLED=false` responde 404). Usa siempre `CSV_PATH`: no acepta rutas en la petición | Dejarlo para la Etapa 4 | Ya estaba previsto en el plan (commit 13) y no depende de la autenticación. **En la Etapa 4, el guard JWT global tendrá que marcarlo como público** |
+| `CSV_PATH` (por defecto `../data/productos.csv`) y `LOAD_ENDPOINT_ENABLED` agregadas a la validación del entorno, con valores por defecto | Agregarlas a `.env.example` | `.env.example` es un archivo original y no se modifica. Los valores por defecto bastan |
+| Pruebas con `node:test` (`npm run test:import`) | Jest | Jest no corre en esta máquina; `node:test` viene con Node y no requiere dependencias. Las pruebas de integración usan una base aparte, `productos_upc_test` |
+| Commits 10 y 11 del plan unidos en uno solo (servicio y usuarios) | Separarlos | Los usuarios se crean dentro de la misma transacción y el mismo resumen; separarlos exigía una versión intermedia artificial del servicio |
+
+**Problemas encontrados y resueltos:**
+1. **`RETURNING` omitido sin aviso:** `insert().returning(['upc_code'])` (el nombre de la columna dentro de un arreglo) hace que TypeORM 0.3 **no genere** el `RETURNING`. En la primera carga, el resumen dijo "0 creados" y `import_ledger` quedó vacío, aunque los 109 productos sí se insertaron. Se diagnosticó con el SQL generado y se corrigió usando `.returning('upc_code')`. Como en desarrollo todavía no había datos del CRUD, la base se reinició con `db:revert` y `db:migrate`. Las pruebas de integración ahora comprueban `import_ledger = 109`.
+2. **CRLF:** `csv-parse` deja el `\r` en el texto crudo de archivos con fin de línea CRLF. Lo detectó una prueba unitaria y se corrigió el recorte. El CSV original usa LF y no se veía afectado.
+3. **El Node activo cambió durante la sesión:** al inicio de la Etapa 1, nvm apuntaba a v22.23.5; durante esta etapa pasó a v26.13.1, por un cambio externo a la sesión. Las verificaciones finales (build, 37 pruebas, `db:load`, `POST /load`) se repitieron con Node 22.23.5, poniendo su ruta en el `PATH` solo para esos comandos.
+4. **Error propio:** al revisar la versión de Node, el comando `npm exec -- node -v` descargó el paquete `node@27.0.0-alpha` en la caché de npx del usuario. No afecta al proyecto (`package.json` y `package-lock.json` no lo incluyen), pero fue un efecto no deseado.
+
+**Pendiente:**
+- Jest (Visual C++ Redistributable).
+- `npm audit` de `typeorm@0.3`.
+- Longitudes máximas: una descripción de más de 255 caracteres o un código de más de 20 o 30 caracteres no se valida como regla de fila. PostgreSQL lo rechaza y la carga **entera** se revierte. Hay una prueba que lo demuestra. ¿Se agrega como motivo de rechazo por fila?
+- Ledger y productos que ya existían por el CRUD (ver la tabla de decisiones).

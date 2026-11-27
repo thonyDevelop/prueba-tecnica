@@ -29,5 +29,9 @@
 | TypeORM | **Aceptada** | Idiomático en NestJS y con migraciones nativas |
 | Versionar `.env` porque lo exige el PDF (§10) | **Descartada** después de aceptarla | Decidí no subir archivos `.env` al repositorio; queda `.env.example` |
 | Implementar `GET /health` en la Etapa 1 | **Descartada** | En el plan pertenece al extra HU-E2 |
+| `bcryptjs` (JavaScript puro) en lugar de `bcrypt` (nativo) | **Aceptada** | Mismo algoritmo y formato `$2b$`, sin depender del runtime de Visual C++ que falta en este equipo |
+| Pruebas del importador con `node:test` en lugar de Jest | **Aceptada** | Jest 30 no corre en este equipo; no hay que ocultar el problema ni alterar el código de producción |
+| `relax_column_count: false` (D-I2 original) | **Modificada** a `true` + validación por fila | Con `false`, una fila mal formada abortaba la carga entera |
+| `returning(['upc_code'])` en el código generado por la IA | **Corregida** | TypeORM omitía el `RETURNING` y el ledger quedaba vacío; se detectó revisando el resumen de la primera carga |
 
 _Esta tabla se irá completando durante la implementación._

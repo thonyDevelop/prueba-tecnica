@@ -18,7 +18,7 @@ Es la solución a la prueba técnica descrita en [`PruebaTecnica_Productos_UPC.p
 - [Endpoints principales](#endpoints-principales)
 - [Pruebas](#pruebas)
 - [Compilación para producción](#compilación-para-producción)
-- [API en Docker (opcional, HU-E2)](#api-en-docker-opcional-hu-e2)
+- [Aplicación completa en Docker (opcional)](#aplicación-completa-en-docker-opcional)
 - [Supuestos y decisiones](#supuestos-y-decisiones)
 - [Documentación adicional](#documentación-adicional)
 
@@ -31,7 +31,7 @@ Es la solución a la prueba técnica descrita en [`PruebaTecnica_Productos_UPC.p
 | HU-03: autenticación con JWT | Implementada: login, logout y sesión persistente en el navegador |
 | HU-04: consulta con el rol manager | Implementada: solo lectura en el Front y 403 en la API |
 | HU-E1: pruebas automatizadas | Parcial: hay pruebas, pero con `node:test` en lugar de Jest (ver [Pruebas](#pruebas)) |
-| HU-E2: endpoint `/health` | Implementada: `GET /health` (200/503) y servicio `api` opcional en Docker Compose con healthcheck (ver [API en Docker](#api-en-docker-opcional-hu-e2)) |
+| HU-E2: endpoint `/health` | Implementada: `GET /health` (200/503) y servicio `api` opcional en Docker Compose con healthcheck (ver [Aplicación completa en Docker](#aplicación-completa-en-docker-opcional)) |
 | HU-E3: selección dependiente Categoría → SubCategoría | Implementada |
 
 El estado de cada criterio de aceptación, con su evidencia, está en [`ia/planes/05-criterios-terminado.md`](ia/planes/05-criterios-terminado.md#estado-tras-la-etapa-7).
@@ -55,7 +55,7 @@ El estado de cada criterio de aceptación, con su evidencia, está en [`ia/plane
 ```
 prueba-tecnica/
 ├─ PruebaTecnica_Productos_UPC.pdf   enunciado (original)
-├─ docker-compose.yml                PostgreSQL 16 y Adminer opcional (original); servicio api opcional (HU-E2)
+├─ docker-compose.yml                PostgreSQL 16 y Adminer opcional (original); servicios api y web opcionales (perfil app)
 ├─ .env.example                      variables de referencia (original)
 ├─ data/productos.csv                datos de la carga inicial (original)
 ├─ api/                              API NestJS
@@ -81,6 +81,7 @@ prueba-tecnica/
 │  │  └─ types/                      contratos de la API
 │  ├─ test/                          pruebas (node:test)
 │  ├─ .env.example
+│  ├─ Dockerfile                     imagen del Front (perfil app de Compose)
 │  └─ README.md
 └─ ia/                               uso de IA: prompts, planes, decisiones y bitácora
 ```
@@ -379,7 +380,9 @@ npm run start
 
 Antes de producción, la base debe tener el esquema (`npm run db:migrate`) y la carga (`npm run db:load`), y `JWT_SECRET` debe ser un valor propio.
 
-## API en Docker (opcional, HU-E2)
+<a id="api-en-docker-opcional-hu-e2"></a>
+
+## Aplicación completa en Docker (opcional)
 
 ### `GET /health`
 
@@ -396,32 +399,81 @@ curl -i http://localhost:3000/health
 
 El mensaje es genérico: la respuesta no incluye credenciales, host, `DATABASE_URL` ni el error de PostgreSQL. El detalle queda en el log de la API, con las credenciales ocultas.
 
-### Servicio `api` de Docker Compose
+### Servicios `api` y `web` de Docker Compose
 
-`docker-compose.yml` tiene un servicio `api` bajo el perfil **`app`**. Sin ese perfil no se levanta, así que `docker compose up -d` sigue iniciando solo PostgreSQL.
+`docker-compose.yml` tiene dos servicios opcionales bajo el perfil **`app`**: `api` (NestJS) y `web` (Next.js). Sin ese perfil no se levantan, así que `docker compose up -d` sigue iniciando solo PostgreSQL.
 
-```bash
-# Requisitos: .env en la raíz (JWT_SECRET) y la base migrada y cargada (npm run db:migrate y db:load desde api/)
-docker compose --profile app up -d --build   # construye api/Dockerfile y levanta db + api
-docker compose ps                            # "api" pasa a (healthy) cuando GET /health responde 200
-curl http://localhost:3000/health
-docker compose --profile app stop api        # detiene solo la API
+```
+Navegador ──► web   :WEB_PORT → 3001   HTML y JS (Next.js, prueba-upc-web)
+Navegador ──► api   :API_PORT → 3000   JSON, CORS * (NestJS, prueba-upc-api)
+api ───────► db:5432 (red interna)     PostgreSQL (prueba-upc-db, volumen prueba-upc_pgdata)
 ```
 
-- **Healthcheck:** `node -e "fetch('http://localhost:3000/health')…"` cada 10 s (timeout 5 s, 3 reintentos, 15 s de arranque). Usa el `fetch` de Node 22; la imagen no necesita `curl`.
-- **Conexión a la base:** el contenedor usa `db:5432` (red de Compose), con `POSTGRES_USER`, `POSTGRES_PASSWORD` y `POSTGRES_DB` del `.env`. El `DATABASE_URL` del `.env` (con `localhost`) es solo para el flujo local.
-- **Puerto:** el 3000 del contenedor se publica en `API_PORT` (3000 por defecto). Si ya hay una API local en el 3000, usa por ejemplo `API_PORT=3002 docker compose --profile app up -d`.
-- **Imagen:** Node 22 Alpine, multietapa, solo dependencias de producción, usuario `node`. No copia ningún `.env`.
-- **El contenedor no migra ni carga datos:** el esquema y la carga se siguen haciendo con los comandos de `api/`.
+El Front no habla con la API desde el servidor: **las llamadas las hace el navegador**. Por eso la URL de la API que se incrusta en el Front es la del puerto publicado (`http://localhost:${API_PORT}`) y no el host interno `api`, que el navegador no puede resolver.
+
+**Requisitos previos:** Docker con Compose v2, el `.env` de la raíz (`cp .env.example .env`) y la base **ya migrada y cargada** (`npm run db:migrate` y `npm run db:load` desde `api/`). Los contenedores no migran ni cargan datos.
+
+**Variables:**
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `API_PORT` | 3000 | Puerto de la API en el host. También forma la URL que se incrusta en el Front al construirlo |
+| `WEB_PORT` | 3001 | Puerto del Front en el host |
+| `JWT_SECRET`, `POSTGRES_*`, `CORS_ORIGIN` | las del `.env` | Configuración de la API. La API se conecta a `db:5432/${POSTGRES_DB}` |
+
+`NEXT_PUBLIC_API_URL` se pasa como **argumento de build** de `web/Dockerfile`. Si cambias `API_PORT`, vuelve a construir `web`.
+
+**Construir, levantar y verificar** (PowerShell, con los puertos del enunciado: API 3000 y Front 3001, que deben estar libres):
+
+```powershell
+docker compose up -d                                     # PostgreSQL (si no está ya en marcha)
+docker compose --profile app up -d --build --wait api web
+docker compose --profile app ps                          # db, api y web (healthy)
+curl.exe http://localhost:3000/health                    # 200 {"status":"ok",...}
+start http://localhost:3001                              # Front en el navegador
+```
+
+Para otros puertos: `$env:API_PORT = '3010'; $env:WEB_PORT = '3011'` antes de `up --build`.
+
+Compose reutiliza el contenedor `db` en marcha y espera a que `api` esté sana antes de iniciar `web`. Si quieres que ni siquiera evalúe `db`, agrega `--no-deps`.
+
+**URLs:** Front `http://localhost:${WEB_PORT}`, API `http://localhost:${API_PORT}` y healthcheck `http://localhost:${API_PORT}/health`.
+
+**Healthchecks** (con el `fetch` de Node 22; las imágenes no necesitan `curl`):
+
+| Servicio | Comprobación | Intervalo / timeout / reintentos / arranque | Depende de |
+|---|---|---|---|
+| `db` | `pg_isready` | 5 s / 3 s / 10 / — | — |
+| `api` | `GET /health` → 200 | 10 s / 5 s / 3 / 15 s | `db` healthy |
+| `web` | `GET /login` → 200 | 10 s / 5 s / 3 / 20 s | `api` healthy |
+
+**Detener sin tocar la base:**
+
+```powershell
+docker compose --profile app stop web api      # solo los dos contenedores de la aplicación
+docker compose --profile app rm -f web api     # opcional: quitarlos; la base y su volumen siguen intactos
+```
+
+> **Persistencia y protección de la base de datos**
+> - Los datos viven en el volumen `prueba-upc_pgdata`. **No uses `docker compose down -v`**: borra el volumen y con él todos los datos.
+> - Nombra siempre los servicios (`web api`). `docker compose --profile app stop` o `down` **sin nombres** también detienen o eliminan `prueba-upc-db`.
+> - **En Windows, ejecuta Compose desde PowerShell o cmd, no desde Git Bash.** Git Bash traduce las rutas del bind `./data` y Compose calcula otra configuración para `db`, así que `up` **recrearía el contenedor de la base**. Antes de levantar puedes comprobarlo sin ejecutar nada con `docker compose --profile app --dry-run up -d --no-build api web`: `db` debe aparecer como `Running` y no como `Recreated`.
+> - La API del contenedor usa la misma base que el flujo local (`POSTGRES_DB`, por defecto `productos_upc`). Crear, editar o eliminar desde el Front en Docker **modifica esos datos**.
+
+**Imágenes:**
+- `api/Dockerfile`: Node 22 Alpine multietapa; `dist/` y dependencias de producción, usuario `node`, unos 390 MB.
+- `web/Dockerfile`: Node 22 Alpine multietapa; `.next/` y dependencias de producción (`next start`), usuario `node`, unos 875 MB. Casi todo es el paquete `next` con sus binarios nativos. El `output: 'standalone'` de Next la reduciría, pero exige cambiar `next.config.ts`.
+- Ninguna copia archivos `.env`; los `.dockerignore` los excluyen.
 
 | | Desarrollo (habitual) | Docker (perfil `app`) |
 |---|---|---|
 | API | `npm run start:dev` en el host | Contenedor `prueba-upc-api` con el build compilado |
-| Base | `localhost:5432` | `db:5432` |
-| Configuración | `.env` leído por la API | Variables que pasa Compose |
-| Recarga al editar | Sí | No (hay que reconstruir con `--build`) |
+| Front | `npm run dev` en el host | Contenedor `prueba-upc-web` con `next start` |
+| Base | `localhost:5432` | `db:5432` (la API); el navegador no la ve |
+| Configuración | `.env` y `web/.env.local` | Variables y argumentos de build que pasa Compose |
+| Recarga al editar | Sí | No (hay que reconstruir con `build`) |
 
-**Pendiente de verificar:** el 503 con PostgreSQL detenido de verdad y el estado `healthy` de `docker compose ps` (no se levantó el servicio porque el puerto 3000 estaba ocupado). El 503 sí está probado con pruebas automáticas y el comando del healthcheck se probó dentro de la imagen.
+**Pendiente de verificar:** el 503 con PostgreSQL detenido de verdad y la recuperación posterior. El 503 está probado con pruebas automáticas; detener la base requiere autorización.
 
 ## Supuestos y decisiones
 

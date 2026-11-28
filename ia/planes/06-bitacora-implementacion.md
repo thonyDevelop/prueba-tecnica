@@ -348,3 +348,38 @@ Decisiones: D-H1 a D-H5 en la matriz. Estado del criterio: E2 en [05-criterios-t
 - 503 con PostgreSQL detenido de verdad.
 - `docker compose --profile app up -d` y `docker compose ps` con `api (healthy)`: el puerto 3000 lo ocupa un proceso anterior del host (se puede usar `API_PORT`).
 - Prompt de la etapa en `ia/prompts/` (cierre, Etapa 10).
+
+## Etapa 10.6: Front en Docker Compose
+
+Decisiones: D-H6 a D-H8 en la matriz. Análisis previo: Etapa 10.5 (sin cambios).
+
+**Implementado:**
+- `web/Dockerfile` (multietapa, `next start` con dependencias de producción, usuario `node`) y `web/.dockerignore` (excluye todos los `.env*`).
+- Servicio `web` en `docker-compose.yml`, perfil `app`. `db`, su volumen, Adminer y `api` no cambiaron.
+- Documentación: sección "Aplicación completa en Docker" del README raíz y "Docker" en `web/README.md`.
+- Sin cambios en el código de la API ni del Front; sin dependencias nuevas; sin commits.
+
+**Protección de PostgreSQL. Línea base antes de levantar:**
+- `prueba-upc-db` con `StartedAt 2026-11-27T19:49:46Z`, 0 reinicios.
+- 109 productos y `md5` UTC `7e1b6a2d…`.
+
+**Verificación (API_PORT=3010, WEB_PORT=3011):**
+- `docker compose config`: sin perfil, `db`; con `--profile app`, `db api web`. `NEXT_PUBLIC_API_URL` resuelto a `http://localhost:3010`.
+- Imágenes construidas: `prueba-upc-web` (875 MB; sin `.env`, sin devDependencies, URL 3010 incrustada) y `prueba-upc-api`.
+- `up -d --no-deps --wait api web`: `api (healthy)` y `web (healthy)`. Los últimos healthchecks salieron con código 0.
+- `GET :3010/health` → 200 y `GET :3011/login` → 200.
+- Chrome headless con un perfil temporal, como manager y solo lectura:
+  - sin sesión, `/products` redirige al login;
+  - el login lleva al listado con los datos reales y "Modo solo consulta", sin acciones de escritura;
+  - el detalle carga y `/products/new` muestra "No tienes permisos";
+  - **todas las llamadas fueron a `localhost:3010`**;
+  - sin errores de JavaScript (solo el 404 de `favicon.ico`).
+- **Después:** mismo `StartedAt`, 0 reinicios, mismo ID de contenedor, mismo volumen, 109 productos y mismo `md5`.
+
+**Problemas encontrados:**
+1. **El `--dry-run` desde Git Bash mostraba `prueba-upc-db Recreated`**, sin que `db` hubiera cambiado. El hash de configuración calculado desde Git Bash (`73bb…`) no coincidía con la etiqueta del contenedor (`a6e6…`); desde PowerShell coincidía. Se ejecutó todo Compose desde PowerShell, con `--no-deps` como segunda protección. Queda documentado como advertencia en el README (D-H8).
+2. La imagen del Front pesa 875 MB por el paquete `next` y sus binarios nativos (D-H7).
+
+**Pendientes:**
+- Probar escrituras desde el Front en Docker: la API del contenedor usa `productos_upc` y requiere un entorno de pruebas aislado y autorizado.
+- 503 con PostgreSQL detenido de verdad y recuperación posterior.

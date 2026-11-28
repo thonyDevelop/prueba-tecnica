@@ -1,0 +1,16 @@
+node_modules
+dist
+coverage
+test
+.env
+.env.*
+*.log
+*.tsbuildinfo
+.vscode
+.idea
+.git
+Dockerfile
+.dockerignore
+README.md
+eslint.config.mjs
+.prettierrc

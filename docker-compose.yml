@@ -36,5 +36,34 @@ services:
       db:
         condition: service_healthy
 
+  # Opcional (HU-E2): la API en contenedor, con healthcheck sobre GET /health.
+  # Se levanta con: docker compose --profile app up -d --build
+  # Requiere la base ya migrada (npm run db:migrate desde api/).
+  api:
+    build: ./api
+    container_name: prueba-upc-api
+    profiles: ["app"]
+    restart: unless-stopped
+    ports:
+      - "${API_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Dentro de la red de Compose la base es "db", no localhost.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-prueba}:${POSTGRES_PASSWORD:-prueba123}@db:5432/${POSTGRES_DB:-productos_upc}
+      JWT_SECRET: ${JWT_SECRET:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      TZ: UTC
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Node 22 trae fetch: no hace falta instalar curl en la imagen.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
 volumes:
   pgdata:

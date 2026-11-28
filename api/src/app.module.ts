@@ -5,6 +5,7 @@ import { CatalogModule } from './catalog/catalog.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { appConfigModule } from './config/app-config.module';
 import { DatabaseModule } from './database/database.module';
+import { HealthModule } from './health/health.module';
 import { ImportModule } from './import/import.module';
 import { ProductsModule } from './products/products.module';
 import { UsersModule } from './users/users.module';
@@ -18,6 +19,7 @@ import { UsersModule } from './users/users.module';
     CatalogModule,
     ProductsModule,
     ImportModule,
+    HealthModule,
   ],
   providers: [
     // Se registran como providers (y no en main.ts) para que también apliquen

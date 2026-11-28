@@ -228,12 +228,12 @@ Primero hay que levantar la API: el Front la consume desde el navegador. La API 
 
 ## Usuarios, roles y permisos
 
-La carga inicial crea dos usuarios. Sus contraseñas son las que define el enunciado (PDF, §7); en la base se guardan como hash bcrypt, no en texto plano.
+La carga inicial (`npm run db:load`) crea dos **cuentas ficticias de evaluación**. Usuarios y contraseñas son los que publica el enunciado (PDF, §7). No son credenciales reales ni de producción, y en la base se guardan solo como hash bcrypt.
 
-| Usuario | Rol | Permisos en la API | En el Front |
-|---|---|---|---|
-| `admin@prueba.local` | `admin` | Consultar, crear, editar y eliminar productos | Listado, detalle, "Nuevo producto", "Editar" y "Eliminar" |
-| `manager@prueba.local` | `manager` | Solo consultar (GET). Crear, editar o eliminar responde **403** | Listado y detalle; insignia "Modo solo consulta". `/products/new` y `/products/[id]/edit` muestran "No tienes permisos" |
+| Usuario | Contraseña | Rol | Permisos en la API | En el Front |
+|---|---|---|---|---|
+| `admin@prueba.local` | `Admin123!` | `admin` | Consultar, crear, editar y eliminar productos | Listado, detalle, "Nuevo producto", "Editar" y "Eliminar" |
+| `manager@prueba.local` | `Manager123!` | `manager` | Solo consultar (GET). Crear, editar o eliminar responde **403** | Listado y detalle; insignia "Modo solo consulta". `/products/new` y `/products/[id]/edit` muestran "No tienes permisos" |
 
 ### Autenticación
 
@@ -245,16 +245,18 @@ La carga inicial crea dos usuarios. Sus contraseñas son las que define el enunc
 - **Respuestas de error:** 401 si falta el token o no es válido; 403 si el rol no tiene permiso. Un token alterado o de un usuario que ya no existe responde 401.
 - **Front:** guarda el token en `localStorage` para mantener la sesión entre recargas; nunca guarda la contraseña. "Cerrar sesión" descarta el token.
 
-Ejemplo (reemplaza `<contraseña>`):
+Ejemplo de login y de una consulta autenticada:
 
 ```bash
 curl -G http://localhost:3000/auth/login \
   --data-urlencode "username=admin@prueba.local" \
-  --data-urlencode "password=<contraseña>"
+  --data-urlencode "password=Admin123!"
 # {"accessToken":"eyJhbGciOiJIUzI1NiIs..."}
 
 curl http://localhost:3000/products -H "Authorization: Bearer <accessToken>"
 ```
+
+Con una contraseña incorrecta, la API responde 401 `"Contraseña incorrecta"`; con un usuario que no existe, 401 `"El usuario no existe"`.
 
 ## Endpoints principales
 
@@ -320,7 +322,7 @@ npm run test:auth        # login, JWT y roles
 npm run test:products    # productos y catálogo
 ```
 
-Las pruebas de integración usan una base **aparte**, `<POSTGRES_DB>_test` (por ejemplo `productos_upc_test`), que se crea y se migra sola. **No tocan la base de desarrollo**, y una prueba lo comprueba.
+Son 126 pruebas: 56 unitarias y 70 de integración (HTTP contra la API real). Las de integración usan una base **aparte**, `<POSTGRES_DB>_test` (por ejemplo `productos_upc_test`), que se crea y se migra sola. **No tocan la base de desarrollo**, y una prueba lo comprueba. El detalle está en [`api/README.md`](api/README.md#pruebas).
 
 ### Front (`web/`), no necesita la API ni la base
 
@@ -329,7 +331,16 @@ cd web
 npm test
 ```
 
-Cubren la sesión y el transporte del token, el manejo de errores, la validación del formulario (UPC, obligatorios, longitudes y fechas), la selección dependiente, la conversión al body de la API, los envíos duplicados y los permisos por rol.
+Son 87 pruebas de los módulos sin React. Cubren:
+- la sesión y el transporte del token;
+- el manejo de errores;
+- la validación del formulario (UPC, obligatorios, longitudes y fechas);
+- la selección dependiente Categoría → SubCategoría;
+- la conversión del formulario al body de la API;
+- los envíos duplicados;
+- los permisos por rol.
+
+Las pantallas se verificaron además en un navegador real; ver [`web/README.md`](web/README.md#pruebas).
 
 ### Calidad
 

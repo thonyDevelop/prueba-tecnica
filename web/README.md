@@ -1,6 +1,8 @@
 # Front: Catálogo de productos UPC
 
-Next.js 16 (App Router) + React 19 + TypeScript. Consume la API NestJS de `../api`. El detalle de la arquitectura y las decisiones está en [`../ia/planes/10-frontend.md`](../ia/planes/10-frontend.md).
+Front web del catálogo, hecho con **Next.js 16 (App Router) + React 19 + TypeScript** y estilos con **CSS Modules**. No usa librerías de UI, de estado ni de HTTP. Consume la API NestJS de [`../api`](../api/README.md).
+
+El arranque completo del proyecto está en el [README principal](../README.md). El detalle de las decisiones está en [`../ia/planes/10-frontend.md`](../ia/planes/10-frontend.md) (sesión y estructura) y [`../ia/planes/11-frontend-crud.md`](../ia/planes/11-frontend-crud.md) (CRUD).
 
 ## Requisitos
 
@@ -16,9 +18,36 @@ cp .env.example .env.local   # opcional: solo si la API no está en http://local
 npm run dev                  # http://localhost:3001
 ```
 
-Producción: `npm run build && npm run start` (también en el puerto 3001).
+Credenciales de prueba (cuentas ficticias del enunciado): `admin@prueba.local` / `Admin123!` (administrador) y `manager@prueba.local` / `Manager123!` (solo consulta). Ver [Usuarios, roles y permisos](../README.md#usuarios-roles-y-permisos).
 
-Credenciales de prueba: `admin@prueba.local` / `Admin123!` (administrador) y `manager@prueba.local` / `Manager123!` (solo consulta).
+## Arquitectura
+
+- **Todo en el cliente:** las vistas autenticadas se resuelven en el navegador, porque el token vive en `localStorage` y el servidor no puede leerlo. Next.js prerenderiza la estructura de cada página y el navegador pide los datos a la API.
+- **Un solo cliente HTTP** (`lib/api/client.ts`):
+  - pone el token donde lo exige la API: `Authorization: Bearer` en los GET y campo `token` del body en POST, PUT, PATCH y DELETE;
+  - convierte cualquier error en `ApiError`, con el mensaje y el `errorId` del backend;
+  - ante un 401 de una petición autenticada, cierra la sesión.
+- **Servicios** (`services/`): una función por endpoint de la API.
+- **Lógica sin React** (`lib/products/`, `lib/auth/`): validación, conversión del formulario, estados y permisos. Son funciones puras con sus pruebas unitarias.
+
+## Autenticación y sesión
+
+- **Login:** `GET /auth/login?username=&password=`, como exige el enunciado. El formulario valida los campos obligatorios y muestra el mensaje de la API ("El usuario no existe", "Contraseña incorrecta").
+- **Almacenamiento:**
+  - Solo se guarda el **accessToken**, en `localStorage` (clave `upc-catalog.accessToken`), para mantener la sesión entre recargas.
+  - La contraseña nunca se guarda y se borra del formulario después de cada intento.
+  - La sesión se sincroniza entre pestañas: cerrar sesión en una la cierra en todas.
+- **Rol:** el Front lo lee del token **sin verificar la firma** y solo para decidir qué mostrar. Quien valida firma, usuario y rol es la API.
+- **Navegación:**
+  - **Sin sesión, o con un token mal formado:** cualquier vista protegida redirige a `/login` y, después de iniciar sesión, se vuelve a la ruta pedida.
+  - **Token rechazado por la API (401):** se cierra la sesión y el login avisa "Tu sesión terminó".
+- **Cerrar sesión:** descarta el token y vuelve al login.
+- **Secretos:** el Front no conoce `JWT_SECRET` ni envía `X-Jwt-Secret`.
+- **Limitaciones** (impuestas por el enunciado):
+  - un script inyectado (XSS) podría leer el token de `localStorage`;
+  - el token no expira.
+
+  Detalle en [`../ia/planes/10-frontend.md`](../ia/planes/10-frontend.md#limitaciones-del-token-en-localstorage-riesgo-r9).
 
 ## Pantallas
 
@@ -30,7 +59,39 @@ Credenciales de prueba: `admin@prueba.local` / `Admin123!` (administrador) y `ma
 | `/products/new`       | Formulario de alta                  | "No tienes permisos" |
 | `/products/[id]/edit` | Formulario de edición               | "No tienes permisos" |
 
-La interfaz oculta lo que el rol no puede hacer, pero quien decide es la API (401/403). Eliminar usa `GET /products/:id/delete`, como exige el PDF, después de un diálogo de confirmación.
+El menú, los botones y las rutas se filtran con los permisos de `lib/auth/permissions.ts` (`products:read` para admin y manager; `products:write` solo para admin). Es una ayuda de navegación: quien decide es la API (401/403).
+
+### Productos
+
+- **Listado:**
+  - **Columnas:** Id, UpcDescription, UpcCode, Categoría, SubCategoría, fecha de alta y fecha de modificación. Las fechas se muestran tal como las entrega la API, en UTC ISO.
+  - **Presentación:** las descripciones largas se recortan a dos líneas, con el texto completo en el tooltip; en pantallas pequeñas la tabla se desplaza horizontalmente.
+  - **Estados:** carga, vacío y error con "Reintentar".
+  - **Sin paginación, filtros ni búsqueda:** el enunciado no los define.
+- **Detalle:** todos los campos, incluida la auditoría, con enlace de regreso. Un 404 o un id inválido muestran "Producto no encontrado".
+- **Alta y edición** (`POST /products` y `PUT /products/:id`):
+  - **Categoría y SubCategoría:** salen de la API. Al cambiar la categoría se limpia la subcategoría y se recargan sus opciones.
+  - **Auditoría:** se muestra y se envía. Las fechas son editables, con un botón "Ahora"; los usuarios son de solo lectura (los de la sesión). Al editar, la fecha y el usuario de alta tampoco se pueden cambiar.
+  - **Errores:** los 400 y 409 de la API aparecen junto a su campo.
+  - **Envíos:** uno solo, aunque se pulse varias veces.
+  - **Al guardar:** se vuelve al listado actualizado con un mensaje de confirmación.
+- **Eliminación** (`GET /products/:id/delete`, como exige el enunciado):
+  - pide confirmación y hace una sola petición;
+  - un 403 se muestra en el diálogo;
+  - un 404 se informa como "ya no existía";
+  - un 401 cierra la sesión.
+
+### Validaciones del formulario
+
+Son las mismas reglas que aplica la API (`lib/products/validation.ts`). Se revisan antes de enviar y el foco va al primer campo con error.
+
+| Campo                            | Regla                                                                                                                                                                       |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| UpcCode                          | Obligatorio; exactamente 12 dígitos; se envía como texto, así que conserva los ceros a la izquierda; no puede existir ya en el listado (salvo el propio producto al editar) |
+| UpcDescription                   | Opcional; hasta 255 caracteres; vacía se envía como `null`                                                                                                                  |
+| Categoría / SubCategoría         | Obligatorias; la subcategoría debe ser de la categoría elegida                                                                                                              |
+| Fechas de alta y de modificación | Obligatorias; formato `YYYY-MM-DDTHH:mm:ssZ` (UTC) y fecha existente (rechaza `2026-02-30`)                                                                                 |
+| Usuarios de auditoría            | El de la sesión, salvo "Dado de alta por" al editar, que conserva el guardado; hasta 100 caracteres                                                                         |
 
 ## Variables de entorno
 
@@ -51,13 +112,49 @@ Es la **única** variable. Todo lo que empieza con `NEXT_PUBLIC_` termina en el 
 | `npm run format` / `format:check` | Prettier (misma configuración que `api/`)                  |
 | `npm test`                        | Pruebas unitarias con `node:test` (`test/*.test.ts`)       |
 
-## Probar sin tocar los datos de desarrollo
+## Pruebas
 
-Crear, editar y eliminar escriben en la base a la que apunte la API. Para probar sin modificar `productos_upc`, levanta una segunda API sobre la base de pruebas (la que usan las pruebas de `api/`) y compila el Front contra ella:
+### Unitarias (`npm test`)
+
+Son 87 pruebas con `node:test`, sin dependencias, sobre los módulos sin React. No necesitan la API ni la base de datos.
+
+| Archivo                           | Pruebas | Cubre                                                                                              |
+| --------------------------------- | ------- | -------------------------------------------------------------------------------------------------- |
+| `test/token.test.ts`              | 9       | Lectura del token: forma, rol, algoritmo, `exp`                                                    |
+| `test/request.test.ts`            | 12      | Token en Bearer o en el body según el método; sin `X-Jwt-Secret`; codificación del login           |
+| `test/errors.test.ts`             | 8       | Mensajes de error de la API, `errorId` y errores de red                                            |
+| `test/navigation.test.ts`         | 5       | Permisos por rol, menú y redirección segura tras el login                                          |
+| `test/product-validation.test.ts` | 18      | UPC, obligatorios, longitudes, pertenencia y fechas                                                |
+| `test/product-form.test.ts`       | 12      | Formulario ↔ body de la API y errores 400/409 por campo                                            |
+| `test/product-state.test.ts`      | 23      | Categoría → SubCategoría, envíos y eliminaciones duplicados, estados del listado, acciones por rol |
+
+### En navegador
+
+Los componentes de React no tienen pruebas automatizadas propias. Se verificaron con un recorrido en Chrome headless sobre el **build de producción** y la **API real**, mediante un script de verificación que no forma parte del repositorio:
+
+- **Etapa 6:** 32 comprobaciones (login, sesión y navegación por rol).
+- **Etapa 7:** 57 comprobaciones (CRUD completo contra la base de pruebas).
+
+Los resultados están en [`../ia/planes/10-frontend.md`](../ia/planes/10-frontend.md#recorrido-en-navegador-chrome-headless-api-real) y [`../ia/planes/11-frontend-crud.md`](../ia/planes/11-frontend-crud.md#funcional-en-navegador-57-de-57).
+
+## Compilación para producción
 
 ```bash
-# api/ (la base productos_upc_test debe tener la carga: DATABASE_URL=…_test npm run db:load)
-PORT=3100 DATABASE_URL=postgresql://prueba:prueba123@localhost:5432/productos_upc_test npm run start:prod
+npm ci
+npm run build    # compila a .next/; NEXT_PUBLIC_API_URL se incrusta en este paso
+npm run start    # sirve el build en http://localhost:3001
+```
+
+## Probar sin tocar los datos de desarrollo
+
+Crear, editar y eliminar escriben en la base a la que apunte la API. Para probar sin modificar la base de desarrollo, levanta una segunda API sobre la base de pruebas y compila el Front contra ella.
+
+La base `<base>_test` la crea y la migra `npm run test:node` en `api/`. Si las pruebas la dejaron vacía, cárgala con `db:load` apuntando a ella. Usa el usuario y la clave de tu `.env`:
+
+```bash
+# api/
+DATABASE_URL=postgresql://<usuario>:<clave>@localhost:5432/productos_upc_test npm run db:load
+PORT=3100 DATABASE_URL=postgresql://<usuario>:<clave>@localhost:5432/productos_upc_test npm run start:prod
 
 # web/
 NEXT_PUBLIC_API_URL=http://localhost:3100 npm run build && npm run start

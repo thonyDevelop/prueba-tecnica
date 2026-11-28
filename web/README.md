@@ -145,6 +145,27 @@ npm run build    # compila a .next/; NEXT_PUBLIC_API_URL se incrusta en este pas
 npm run start    # sirve el build en http://localhost:3001
 ```
 
+## Docker (opcional)
+
+`Dockerfile` multietapa (Node 22 Alpine):
+
+- La primera etapa compila con todas las dependencias.
+- La imagen final lleva solo `.next/`, `next.config.ts` y las dependencias de producción, y ejecuta `next start -p 3001` con el usuario `node`.
+- `.dockerignore` excluye `node_modules`, `.next`, `test` y **todos los `.env*`**. Si un `web/.env.local` entrara en la imagen, Next lo leería durante el build y podría imponerse sobre el argumento.
+
+Se usa desde el servicio `web` de `docker-compose.yml`, con el perfil `app`, junto con la API:
+
+```powershell
+# desde la raíz del repositorio
+docker compose --profile app up -d --build --wait api web   # Front en http://localhost:3001, API en :3000
+```
+
+- **URL de la API:** el navegador es quien llama a la API, así que `NEXT_PUBLIC_API_URL` es `http://localhost:${API_PORT}`, la URL publicada y no el host interno `api`. Se pasa como argumento de build: si cambia `API_PORT`, hay que volver a construir `web`.
+- **Healthcheck:** `GET /login` con el `fetch` de Node cada 10 s. El servicio espera a que `api` esté sana.
+- **Tamaño:** unos 875 MB, casi todo el paquete `next`. `output: 'standalone'` lo reduciría, pero exige cambiar `next.config.ts`.
+
+Precauciones con la base de datos y los comandos para detener los servicios: [README raíz](../README.md#aplicación-completa-en-docker-opcional).
+
 ## Probar sin tocar los datos de desarrollo
 
 Crear, editar y eliminar escriben en la base a la que apunte la API. Para probar sin modificar la base de desarrollo, levanta una segunda API sobre la base de pruebas y compila el Front contra ella.

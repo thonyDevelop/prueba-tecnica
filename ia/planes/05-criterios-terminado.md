@@ -117,9 +117,9 @@ Estado real de cada criterio y dónde se verificó. **Cumple** = verificado con 
 | G.1 Repositorio público | Pendiente | Push en la etapa de cierre |
 | G.2 Commits incrementales | Cumple | `git log` |
 | G.3 `ia/` completa | Cumple | Se actualiza en cada etapa |
-| G.4 README | Pendiente | Etapa 8 (README raíz); `web/README.md` ya está |
+| G.4 README | Parcial | Etapa 8: la documentación está completa (README raíz, `api/README.md` y `web/README.md`, commits `3820f73` y `ab48637`). **No se ha verificado** el arranque desde un clon limpio siguiendo solo el README |
 | G.5 `.env` fuera de Git | Cumple | `git ls-files` solo lista `.env.example` y `web/.env.example` |
-| G.6 Supuestos y decisiones | Pendiente | Etapa 8 |
+| G.6 Supuestos y decisiones | Cumple | Etapa 8: la sección "Supuestos y decisiones" del README raíz lista las desviaciones D-S1, D-S2, D-S3, D-S4 y D-U1 con su justificación (commit `3820f73`) |
 | E1 Jest | Parcial | Las pruebas existen con `node:test` (API 136 tras la Etapa 9, Front 87). Jest no corre en este equipo (bitácora, Etapa 3) |
 | E2 `/health` | Parcial | **Etapa 9.** Cumple: 200 con el body del criterio (integración contra `productos_upc_test`); 503 real con la consulta fallida o vencida (unitarias e integración con `DataSource.query` sustituido); público; sin fugas; el comando del healthcheck devuelve 0 dentro de la imagen. **Sin verificar:** 503 con PostgreSQL detenido de verdad y `docker compose ps` mostrando `api (healthy)`, porque el puerto 3000 estaba ocupado y no se levantó el servicio (requiere autorización) |
 | E3 Select dependiente | Cumple | Navegador y unitarias: al cambiar la categoría se recargan las subcategorías y se limpia la selección |

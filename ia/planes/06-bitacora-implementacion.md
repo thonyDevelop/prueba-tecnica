@@ -305,6 +305,21 @@ El detalle técnico está en [11-frontend-crud.md](11-frontend-crud.md); el esta
 - Jest (se usa `node:test`);
 - procesos huérfanos en los puertos 3000, 3001 y 3002.
 
+## Etapa 8: README y documentación del proyecto
+
+> **Sección reconstruida retrospectivamente** al cierre (Etapa 10.1), solo a partir de los commits `3820f73` y `ab48637` y de la documentación que dejaron. **El prompt original de esta etapa no pudo recuperarse**, por eso no hay archivo de la Etapa 8 en `ia/prompts/`. No se registran comandos ni resultados de pruebas porque no hay evidencia de ellos en esos commits.
+
+**Commit `3820f73`** (`docs: reescribir el README principal con arranque, configuración y endpoints`), solo `README.md`:
+- Secciones nuevas: qué incluye, arquitectura y estructura, tecnologías, requisitos previos, puesta en marcha rápida, variables de entorno (API y Front), base de datos (Compose, migraciones, carga y Adminer), ejecución de la API y el Front, usuarios y permisos, autenticación, endpoints, pruebas, compilación para producción y **supuestos y decisiones**.
+- Según el mensaje del commit, sin contraseñas ni secretos: las credenciales de prueba remiten al PDF.
+
+**Commit `ab48637`** (`docs: unificar y actualizar documentación del proyecto`), `README.md`, `api/README.md` y `web/README.md`:
+- `README.md`: credenciales de evaluación del enunciado, un ejemplo de login y el conteo de pruebas de la API y del Front, con enlaces al detalle de cada módulo.
+- `api/README.md`: se quitan referencias obsoletas ("Falta el Front", "npm test: aún no hay pruebas") y la estructura duplicada. Se documentan la arquitectura actual, la autenticación y autorización, los roles, los endpoints con sus errores, las reglas de productos, las pruebas por archivo y las consideraciones de ejecución.
+- `web/README.md`: arquitectura, autenticación y sesión, permisos, CRUD, validaciones, pruebas (unitarias y en navegador) y compilación. Se quita la contraseña de la base del ejemplo con la base de pruebas.
+
+**Estado resultante:** criterio G.6 cumplido; G.4 parcial, porque no se verificó el arranque desde un clon limpio (ver [05-criterios-terminado.md](05-criterios-terminado.md)).
+
 ## Etapa 9: HU-E2, healthcheck de la API y PostgreSQL
 
 Decisiones: D-H1 a D-H5 en la matriz. Estado del criterio: E2 en [05-criterios-terminado.md](05-criterios-terminado.md).

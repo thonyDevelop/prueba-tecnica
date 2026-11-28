@@ -53,4 +53,4 @@
 | `/health` con `@nestjs/terminus` (plan original) | **Modificada** a pedido mío | Implementación propia con el mismo formato y sin dependencias nuevas (D-H1) |
 | Registrar en el log el mensaje del error de PostgreSQL tal cual | **Corregida** | Una URL con credenciales dentro del mensaje habría llegado al log; ahora se ocultan |
 
-_Esta tabla se irá completando durante la implementación._
+_Tabla final al cierre de la Etapa 9: el desarrollo está cerrado._

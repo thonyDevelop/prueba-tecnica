@@ -77,7 +77,17 @@ Columna **Tipo**:
 | ID | Decisión | Justificación |
 |---|---|---|
 | D-A1 | Proyectos separados `api/` (NestJS 10+, TypeORM, class-validator) y `web/` (Next.js App Router, TypeScript) | Decisión del usuario; despliegue independiente |
-| D-A2 | `docker-compose.yml` sin cambios. Solo se modificaría para HU-E2 (healthcheck de la API), que es extra y lo exige el PDF | Decisión del usuario |
+| D-A2 | `docker-compose.yml` sin cambios. Solo se modificaría para HU-E2 (healthcheck de la API), que es extra y lo exige el PDF | Decisión del usuario. **Etapa 9:** se agregó solo el servicio `api` bajo el perfil `app`; `db`, su volumen y Adminer no cambiaron (D-H4) |
+
+## Salud (Etapa 9, HU-E2)
+
+| ID | Decisión | Alternativa descartada | Justificación |
+|---|---|---|---|
+| D-H1 | `GET /health` propio (`HealthModule`), con el formato de `@nestjs/terminus` | `@nestjs/terminus` | Decisión del usuario: sin dependencias nuevas para un solo indicador |
+| D-H2 | `SELECT 1` por el `DataSource` existente con timeout de 3 s (`Promise.race`) | Cambiar el pool o los timeouts de conexión globales | No alterar la conexión de toda la API por este endpoint. Límite: si vence, la consulta puede seguir en el pool hasta que el driver la resuelva |
+| D-H3 | 503 fijado con `@Res({ passthrough: true })`; mensaje público genérico; log sin stack y con credenciales de URL ocultas | Lanzar `ServiceUnavailableException` | El filtro global reemplazaría el formato de salud por el de error |
+| D-H4 | Servicio `api` en Compose bajo el perfil `app`, `depends_on: db (service_healthy)`, healthcheck con `fetch` de Node, puerto publicado configurable con `API_PORT` | Servicio siempre activo; instalar `curl` | El flujo habitual (`docker compose up -d` → solo `db`) no cambia; la imagen no necesita herramientas extra |
+| D-H5 | `Dockerfile` multietapa (Node 22 Alpine), dependencias de producción, usuario `node`; el contenedor no migra ni carga | Ejecutar migraciones al arrancar | El esquema y la carga siguen siendo comandos explícitos (D-A3) |
 | D-A3 | Carga por CLI: `npm run db:load` (Nest standalone application context) que reutiliza `ImportService` | Decisión del usuario |
 | D-A4 | Front 100% cliente en las vistas autenticadas (el token está en localStorage, así que no hay SSR autenticado) | Consecuencia de D-S9 **Etapa 6:** la protección de rutas es de navegación (`RequireAuth`, `RequirePermission`); los permisos reales los aplica la API |
 

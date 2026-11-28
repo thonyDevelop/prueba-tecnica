@@ -215,7 +215,7 @@ Forma de un **Product**:
 
 ### Etapa 9: Extras (solo si las etapas 0 a 8 están validadas)
 1. **HU-E3**: ya queda cubierta por la etapa 7 (selects dependientes y limpieza de la selección anterior). Solo hay que verificarla.
-2. **HU-E2**: `/health` con `@nestjs/terminus`. Para el healthcheck en compose hace falta agregar un servicio `api`, y **ese es el único cambio** a `docker-compose.yml` justificado por un requisito.
+2. **HU-E2**: `/health` con `@nestjs/terminus` (**cambiado en la ejecución:** implementación propia con el mismo formato, sin dependencias; D-H1). Para el healthcheck en compose hace falta agregar un servicio `api`, y **ese es el único cambio** a `docker-compose.yml` justificado por un requisito.
 3. **HU-E1**: Jest sobre `csv-row.validator`, `ProductsService` (obligatorios, UPC único, pertenencia), `AuthService` (login) y `RolesGuard` (403).
 
 ### Etapa 10: Cierre

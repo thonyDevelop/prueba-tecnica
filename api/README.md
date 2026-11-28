@@ -55,6 +55,7 @@ npm run test:node      # todas
 npm run test:import    # importador
 npm run test:auth      # autenticación y roles
 npm run test:products  # productos y catálogo
+npm run test:health    # GET /health
 
 # Calidad
 npm run typecheck      # comprobar tipos sin compilar
@@ -77,6 +78,7 @@ src/
 ├─ catalog/                entidades Category y Subcategory; GET /categories y subcategorías
 ├─ products/               controlador, servicio, DTOs (POST/PUT/PATCH), reglas de auditoría y respuesta
 ├─ import/                 importador del CSV (lector, validador, planificador, servicio), POST /load y entidades de trazabilidad
+├─ health/                 GET /health: SELECT 1 con timeout por el DataSource existente (HU-E2)
 ├─ cli/load.ts             comando npm run db:load (no carga AuthModule)
 └─ common/
    ├─ decorators/          @Public(), @Roles(), @CurrentUser()
@@ -87,7 +89,7 @@ src/
 ```
 
 **Principios:**
-- **Protegido por defecto:** los guards son globales y solo `GET /auth/login` y `POST /load` están marcados con `@Public()`.
+- **Protegido por defecto:** los guards son globales y solo `GET /auth/login`, `POST /load` y `GET /health` están marcados con `@Public()`.
 - **La base de datos es la autoridad** del usuario y del rol en cada petición.
 - **El esquema solo cambia con migraciones** (`synchronize: false`). Nest y el CLI comparten una única configuración de TypeORM.
 - **`ValidationPipe` global** con `whitelist` y `transform`: los campos no declarados (`id`, `role`, `token`…) se descartan.
@@ -183,8 +185,25 @@ Riesgos y mitigaciones: [`../ia/planes/08-autenticacion.md`](../ia/planes/08-aut
 | GET | `/categories` | Bearer | admin, manager | 200 `[{ code, name }]` | 401 |
 | GET | `/categories/:categoryCode/subcategories` | Bearer | admin, manager | 200 `[{ code, categoryCode, name }]` | 401, 404 |
 | POST | `/load` | — | — | 200 resumen de la carga | 404 si está desactivado |
+| GET | `/health` | — | — | 200 database up | 503 database down |
 
 `GET /products/:id/delete` es el endpoint que exige el enunciado y el que usa el Front. `DELETE /products/:id` es una alternativa REST. No hay paginación, filtros ni búsqueda: el enunciado no los define.
+
+### Salud (HU-E2)
+
+`GET /health` es público y comprueba PostgreSQL con `SELECT 1` sobre el `DataSource` de TypeORM de la aplicación (no abre otra conexión).
+
+- **Timeout:** 3 s (`HEALTH_DB_TIMEOUT_MS`). Si vence, responde 503 aunque la consulta siga pendiente en el pool; la configuración del pool no se cambió para este endpoint.
+- **Formato:** compatible con `@nestjs/terminus`, implementado sin esa dependencia.
+- **503:** se fija en la respuesta, no con una excepción, para que `AllExceptionsFilter` no reemplace el formato.
+- **Sin fugas:** el mensaje público es genérico (`"La base de datos no está disponible"`). El log registra el mensaje del error (sin stack) con las credenciales de cualquier URL ocultas.
+
+```json
+// 200
+{ "status": "ok", "info": { "database": { "status": "up" } }, "error": {}, "details": { "database": { "status": "up" } } }
+// 503
+{ "status": "error", "info": {}, "error": { "database": { "status": "down", "message": "La base de datos no está disponible" } }, "details": { "database": { "status": "down", "message": "La base de datos no está disponible" } } }
+```
 
 ### Reglas de productos
 
@@ -234,9 +253,11 @@ Las pruebas usan el test runner nativo de Node (`node:test`) con `ts-node`. Jest
 | `test/import/import.integration.test.ts` | Integración: carga real del CSV, idempotencia, ledger, rollback | 17 | Sí |
 | `test/auth/auth.integration.test.ts` | Integración HTTP: login, tokens manipulados, 401/403 | 23 | Sí |
 | `test/products/products.integration.test.ts` | Integración HTTP: CRUD, validaciones, permisos | 30 | Sí |
+| `test/health/health.unit.test.ts` | Unitarias: up, error, timeout, 200/503, sin fugas en respuesta ni log | 7 | No |
+| `test/health/health.integration.test.ts` | Integración HTTP: público, 200, formato, 503 simulado sustituyendo `DataSource.query` | 3 | Sí |
 
 ```bash
-npm run test:node      # las 126
+npm run test:node      # las 136
 ```
 
 **Base de pruebas:**
@@ -252,3 +273,19 @@ npm run test:node      # las 126
 - **CORS:** acepta cualquier origen por defecto, como pide el enunciado. Restríngelo con `CORS_ORIGIN` si hace falta.
 - **Credenciales en la URL:** el login las recibe en la query porque lo exige el enunciado. Pueden quedar en el historial del navegador y en logs de proxies (riesgo documentado).
 - **Contraseñas:** se guardan como hash bcrypt y no se pueden leer desde la base (D-S3), aunque el enunciado lo pida.
+
+## Docker (opcional, HU-E2)
+
+`Dockerfile` multietapa (Node 22 Alpine): compila con todas las dependencias y la imagen final lleva solo `dist/` y las dependencias de producción, con el usuario `node`. `.dockerignore` excluye `node_modules`, `dist`, `test`, los `.env` y los archivos de desarrollo.
+
+Se usa desde el servicio `api` de `docker-compose.yml`, bajo el perfil `app`:
+
+```bash
+# desde la raíz del repositorio
+docker compose --profile app up -d --build
+docker compose ps          # api (healthy)
+```
+
+El contenedor se conecta a `db:5432` y recibe la configuración por variables de Compose; no migra ni carga datos. Detalles (puerto `API_PORT`, healthcheck, diferencias con el flujo local) en el [README raíz](../README.md#api-en-docker-opcional-hu-e2).
+
+`typescript` aparece en las dependencias de producción de la imagen porque TypeORM declara `ts-node` como dependencia par; no se usa en ejecución.

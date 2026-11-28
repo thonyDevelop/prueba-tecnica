@@ -50,5 +50,7 @@
 | Eliminar con `DELETE /products/:id` (más REST) | **Descartada** | El PDF exige `GET /products/:id/delete`; se llama con `fetch` tras confirmar |
 | `datetime-local` para las fechas de auditoría | **Descartada** | Trabaja en hora local y sin `Z`; el PDF exige UTC ISO exacto |
 | Probar el 401 al eliminar cambiando el token en localStorage desde la misma pestaña | **Corregida** | No avisa a la app y la eliminación salió con el token válido (borró un producto de prueba en la base de pruebas). Se reemplazó por una respuesta simulada con CDP |
+| `/health` con `@nestjs/terminus` (plan original) | **Modificada** a pedido mío | Implementación propia con el mismo formato y sin dependencias nuevas (D-H1) |
+| Registrar en el log el mensaje del error de PostgreSQL tal cual | **Corregida** | Una URL con credenciales dentro del mensaje habría llegado al log; ahora se ocultan |
 
 _Esta tabla se irá completando durante la implementación._

@@ -34,7 +34,7 @@ Se usa Conventional Commits; los scopes son `repo`, `api`, `db`, `import`, `auth
 | 28 | 7 | `feat(web): eliminar producto con confirmación` |
 | 29 | 7 | `feat(web): ocultar acciones de escritura al rol manager` |
 | 30 | 8 | `docs: documentar arranque, carga, credenciales y supuestos y decisiones` |
-| 31 | 9 | `feat(api): agregar endpoint /health` _(extra)_ |
+| 31 | 9 | `feat(api): agregar endpoint /health` _(extra; en la ejecución, seguido de `test(api)` con sus pruebas)_ |
 | 32 | 9 | `chore(docker): agregar servicio api con healthcheck en docker-compose` _(extra)_ |
 | 33 | 9 | `test(api): agregar pruebas de reglas de productos, importación, login y roles` _(extra)_ |
 | 34 | 10 | `docs(ia): registrar prompts de implementación y decisiones aceptadas/descartadas` |

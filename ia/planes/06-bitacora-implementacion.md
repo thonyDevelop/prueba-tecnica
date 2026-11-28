@@ -304,3 +304,32 @@ El detalle técnico está en [11-frontend-crud.md](11-frontend-crud.md); el esta
 - `/health` (extra);
 - Jest (se usa `node:test`);
 - procesos huérfanos en los puertos 3000, 3001 y 3002.
+
+## Etapa 9: HU-E2, healthcheck de la API y PostgreSQL
+
+Decisiones: D-H1 a D-H5 en la matriz. Estado del criterio: E2 en [05-criterios-terminado.md](05-criterios-terminado.md).
+
+**Implementado:**
+- `src/health/` (módulo, controlador y servicio): `GET /health` público con `@Public()`, `SELECT 1` por el `DataSource` existente y timeout de 3 s. 200 `ok`/`up` o 503 `error`/`down` con mensaje genérico.
+- Pruebas: `test/health/` (7 unitarias, 3 de integración) y script `test:health`, incluido en `test:node`.
+- `api/Dockerfile`, `api/.dockerignore` y servicio `api` (perfil `app`) en `docker-compose.yml`. `db` y Adminer sin cambios.
+- **Sin dependencias nuevas**; sin cambios en el esquema, las migraciones, los datos ni `web/`.
+
+**Verificación (Node 22.23.5):**
+- typecheck, ESLint, Prettier (archivos `.ts`) y build sin errores.
+- **136/136** pruebas (`test:node`): 126 anteriores + 10 nuevas. Integración solo contra `productos_upc_test`; la prueba lo comprueba con `current_database()`.
+- `docker compose config`: sin perfil solo aparece `db`; con `--profile app`, `db` y `api`.
+- `docker compose --profile app build api`: imagen de 391 MB, usuario `node`, sin `.env`.
+- Contenedor temporal (`docker run --rm`, sin publicar puertos) en la red de Compose: el comando exacto del healthcheck devolvió 0, `GET /health` → 200 con el body esperado y `GET /products` sin token → 401. Solo ejecutó `SELECT 1` sobre la base de desarrollo; no la modificó.
+- No se detuvo PostgreSQL ni ningún proceso del host; el servicio `api` de Compose no se levantó.
+
+**Problemas encontrados:**
+1. **`npm run test:node` desde Git Bash** cancela las suites de integración con `No metadata for "ImportRun"`: la ruta del proyecto queda como `d:\…` en minúscula y TypeORM carga dos veces las entidades. Es del entorno, no de esta etapa: desde PowerShell (`D:\…`) pasan las 136.
+2. El primer log de error de `/health` mostraba la URL de conexión completa de un error simulado. Los errores reales de `pg` no incluyen la contraseña, pero se ocultan las credenciales de cualquier URL en el log y una prueba lo comprueba.
+3. `typescript` queda en las dependencias de producción de la imagen porque TypeORM declara `ts-node` como dependencia par.
+4. `prettier --check` sobre todo `api/` marca `test/jest-e2e.json`, un archivo del scaffold que no se tocó.
+
+**Pendientes (requieren autorización):**
+- 503 con PostgreSQL detenido de verdad.
+- `docker compose --profile app up -d` y `docker compose ps` con `api (healthy)`: el puerto 3000 lo ocupa un proceso anterior del host (se puede usar `API_PORT`).
+- Prompt de la etapa en `ia/prompts/` (cierre, Etapa 10).

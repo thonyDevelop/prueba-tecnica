@@ -120,6 +120,6 @@ Estado real de cada criterio y dónde se verificó. **Cumple** = verificado con 
 | G.4 README | Pendiente | Etapa 8 (README raíz); `web/README.md` ya está |
 | G.5 `.env` fuera de Git | Cumple | `git ls-files` solo lista `.env.example` y `web/.env.example` |
 | G.6 Supuestos y decisiones | Pendiente | Etapa 8 |
-| E1 Jest | Parcial | Las pruebas existen con `node:test` (API 126, Front 87). Jest no corre en este equipo (bitácora, Etapa 3) |
-| E2 `/health` | Pendiente | Etapa 9 |
+| E1 Jest | Parcial | Las pruebas existen con `node:test` (API 136 tras la Etapa 9, Front 87). Jest no corre en este equipo (bitácora, Etapa 3) |
+| E2 `/health` | Parcial | **Etapa 9.** Cumple: 200 con el body del criterio (integración contra `productos_upc_test`); 503 real con la consulta fallida o vencida (unitarias e integración con `DataSource.query` sustituido); público; sin fugas; el comando del healthcheck devuelve 0 dentro de la imagen. **Sin verificar:** 503 con PostgreSQL detenido de verdad y `docker compose ps` mostrando `api (healthy)`, porque el puerto 3000 estaba ocupado y no se levantó el servicio (requiere autorización) |
 | E3 Select dependiente | Cumple | Navegador y unitarias: al cambiar la categoría se recargan las subcategorías y se limpia la selección |

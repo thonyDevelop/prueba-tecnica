@@ -18,6 +18,7 @@ Es la solución a la prueba técnica descrita en [`PruebaTecnica_Productos_UPC.p
 - [Endpoints principales](#endpoints-principales)
 - [Pruebas](#pruebas)
 - [Compilación para producción](#compilación-para-producción)
+- [API en Docker (opcional, HU-E2)](#api-en-docker-opcional-hu-e2)
 - [Supuestos y decisiones](#supuestos-y-decisiones)
 - [Documentación adicional](#documentación-adicional)
 
@@ -30,7 +31,7 @@ Es la solución a la prueba técnica descrita en [`PruebaTecnica_Productos_UPC.p
 | HU-03: autenticación con JWT | Implementada: login, logout y sesión persistente en el navegador |
 | HU-04: consulta con el rol manager | Implementada: solo lectura en el Front y 403 en la API |
 | HU-E1: pruebas automatizadas | Parcial: hay pruebas, pero con `node:test` en lugar de Jest (ver [Pruebas](#pruebas)) |
-| HU-E2: endpoint `/health` | No implementada |
+| HU-E2: endpoint `/health` | Implementada: `GET /health` (200/503) y servicio `api` opcional en Docker Compose con healthcheck (ver [API en Docker](#api-en-docker-opcional-hu-e2)) |
 | HU-E3: selección dependiente Categoría → SubCategoría | Implementada |
 
 El estado de cada criterio de aceptación, con su evidencia, está en [`ia/planes/05-criterios-terminado.md`](ia/planes/05-criterios-terminado.md#estado-tras-la-etapa-7).
@@ -48,13 +49,13 @@ El estado de cada criterio de aceptación, con su evidencia, está en [`ia/plane
 ```
 
 - **`api/`** y **`web/`** son proyectos independientes, cada uno con su `package.json`. No hay herramientas de monorepo.
-- **La API es la autoridad de los permisos.** Todas las rutas exigen un token válido, salvo el login y `POST /load`. El rol se comprueba contra la base de datos en cada petición. El Front oculta lo que el rol no puede hacer, pero solo como ayuda de navegación.
+- **La API es la autoridad de los permisos.** Todas las rutas exigen un token válido, salvo el login, `POST /load` y `GET /health`. El rol se comprueba contra la base de datos en cada petición. El Front oculta lo que el rol no puede hacer, pero solo como ayuda de navegación.
 - **El esquema se crea con migraciones** de TypeORM (`synchronize` desactivado).
 
 ```
 prueba-tecnica/
 ├─ PruebaTecnica_Productos_UPC.pdf   enunciado (original)
-├─ docker-compose.yml                PostgreSQL 16 y Adminer opcional (original)
+├─ docker-compose.yml                PostgreSQL 16 y Adminer opcional (original); servicio api opcional (HU-E2)
 ├─ .env.example                      variables de referencia (original)
 ├─ data/productos.csv                datos de la carga inicial (original)
 ├─ api/                              API NestJS
@@ -63,11 +64,13 @@ prueba-tecnica/
 │  │  ├─ products/                   CRUD de productos, DTOs y reglas de auditoría
 │  │  ├─ catalog/                    categorías y subcategorías (solo lectura)
 │  │  ├─ import/                     importador del CSV y POST /load
+│  │  ├─ health/                     GET /health (HU-E2)
 │  │  ├─ cli/load.ts                 comando npm run db:load
 │  │  ├─ database/                   configuración de TypeORM y migraciones
 │  │  ├─ users/, config/, common/    usuarios, validación del entorno, filtros, pipes y utilidades
 │  │  └─ main.ts
 │  ├─ test/                          pruebas (node:test)
+│  ├─ Dockerfile                     imagen de la API (perfil app de Compose)
 │  └─ README.md
 ├─ web/                              Front Next.js
 │  ├─ src/
@@ -273,6 +276,7 @@ Con una contraseña incorrecta, la API responde 401 `"Contraseña incorrecta"`; 
 | GET | `/categories` | Bearer | admin, manager | 200 `[{ code, name }]` |
 | GET | `/categories/:categoryCode/subcategories` | Bearer | admin, manager | 200 `[{ code, categoryCode, name }]`; 404 si la categoría no existe |
 | POST | `/load` | — | — | Resumen de la carga. Desactivado por defecto (404) |
+| GET | `/health` | — | — | 200 si PostgreSQL responde; 503 si no (HU-E2) |
 
 Un producto en la API:
 
@@ -316,13 +320,14 @@ Las pruebas usan el test runner nativo de Node (`node:test`). Jest viene en el s
 
 ```bash
 cd api
-npm run test:node        # todas (importador, autenticación y productos)
+npm run test:node        # todas (importador, autenticación, productos y health)
 npm run test:import      # importador del CSV
 npm run test:auth        # login, JWT y roles
 npm run test:products    # productos y catálogo
+npm run test:health      # GET /health
 ```
 
-Son 126 pruebas: 56 unitarias y 70 de integración (HTTP contra la API real). Las de integración usan una base **aparte**, `<POSTGRES_DB>_test` (por ejemplo `productos_upc_test`), que se crea y se migra sola. **No tocan la base de desarrollo**, y una prueba lo comprueba. El detalle está en [`api/README.md`](api/README.md#pruebas).
+Son 136 pruebas: 63 unitarias y 73 de integración (HTTP contra la API real). Las de integración usan una base **aparte**, `<POSTGRES_DB>_test` (por ejemplo `productos_upc_test`), que se crea y se migra sola. **No tocan la base de desarrollo**, y una prueba lo comprueba. El detalle está en [`api/README.md`](api/README.md#pruebas).
 
 ### Front (`web/`), no necesita la API ni la base
 
@@ -373,6 +378,50 @@ npm run start
 ```
 
 Antes de producción, la base debe tener el esquema (`npm run db:migrate`) y la carga (`npm run db:load`), y `JWT_SECRET` debe ser un valor propio.
+
+## API en Docker (opcional, HU-E2)
+
+### `GET /health`
+
+Público (sin token). Ejecuta `SELECT 1` en PostgreSQL con un tiempo máximo de 3 s.
+
+```bash
+curl -i http://localhost:3000/health
+```
+
+| Estado | HTTP | Body |
+|---|---|---|
+| PostgreSQL responde | 200 | `{"status":"ok","info":{"database":{"status":"up"}},"error":{},"details":{"database":{"status":"up"}}}` |
+| La consulta falla o supera 3 s | 503 | `{"status":"error","info":{},"error":{"database":{"status":"down","message":"La base de datos no está disponible"}},"details":{"database":{"status":"down","message":"La base de datos no está disponible"}}}` |
+
+El mensaje es genérico: la respuesta no incluye credenciales, host, `DATABASE_URL` ni el error de PostgreSQL. El detalle queda en el log de la API, con las credenciales ocultas.
+
+### Servicio `api` de Docker Compose
+
+`docker-compose.yml` tiene un servicio `api` bajo el perfil **`app`**. Sin ese perfil no se levanta, así que `docker compose up -d` sigue iniciando solo PostgreSQL.
+
+```bash
+# Requisitos: .env en la raíz (JWT_SECRET) y la base migrada y cargada (npm run db:migrate y db:load desde api/)
+docker compose --profile app up -d --build   # construye api/Dockerfile y levanta db + api
+docker compose ps                            # "api" pasa a (healthy) cuando GET /health responde 200
+curl http://localhost:3000/health
+docker compose --profile app stop api        # detiene solo la API
+```
+
+- **Healthcheck:** `node -e "fetch('http://localhost:3000/health')…"` cada 10 s (timeout 5 s, 3 reintentos, 15 s de arranque). Usa el `fetch` de Node 22; la imagen no necesita `curl`.
+- **Conexión a la base:** el contenedor usa `db:5432` (red de Compose), con `POSTGRES_USER`, `POSTGRES_PASSWORD` y `POSTGRES_DB` del `.env`. El `DATABASE_URL` del `.env` (con `localhost`) es solo para el flujo local.
+- **Puerto:** el 3000 del contenedor se publica en `API_PORT` (3000 por defecto). Si ya hay una API local en el 3000, usa por ejemplo `API_PORT=3002 docker compose --profile app up -d`.
+- **Imagen:** Node 22 Alpine, multietapa, solo dependencias de producción, usuario `node`. No copia ningún `.env`.
+- **El contenedor no migra ni carga datos:** el esquema y la carga se siguen haciendo con los comandos de `api/`.
+
+| | Desarrollo (habitual) | Docker (perfil `app`) |
+|---|---|---|
+| API | `npm run start:dev` en el host | Contenedor `prueba-upc-api` con el build compilado |
+| Base | `localhost:5432` | `db:5432` |
+| Configuración | `.env` leído por la API | Variables que pasa Compose |
+| Recarga al editar | Sí | No (hay que reconstruir con `--build`) |
+
+**Pendiente de verificar:** el 503 con PostgreSQL detenido de verdad y el estado `healthy` de `docker compose ps` (no se levantó el servicio porque el puerto 3000 estaba ocupado). El 503 sí está probado con pruebas automáticas y el comando del healthcheck se probó dentro de la imagen.
 
 ## Supuestos y decisiones
 
